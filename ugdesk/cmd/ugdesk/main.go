@@ -1690,6 +1690,13 @@ supports:
   - pc
   - app
 start_cmd: bin/ugdesk-stub
+dynamic_port:
+  - key: http
+    protocol: tcp
+    scope: loopback
+    inject:
+      - type: env
+        name: PORT
 open_type: inner
 tag_types:
   - utility
