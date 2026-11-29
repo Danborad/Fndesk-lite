@@ -1,2 +1,8 @@
 *.fpk
 !fndesk.fpk
+*.upk
+ui-proposals/
+ugdesk/build_dir/
+ugdesk/rootfs_amd64/
+ugdesk/rootfs_arm64/
+ugdesk/data/

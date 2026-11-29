@@ -2,7 +2,7 @@
     ".url": {
         "fndesk.Application": {
             "title": "Fndesk Lite",
-            "icon": "images/v250/icon_{0}.png",
+            "icon": "images/v255/icon_{0}.png",
             "type": "iframe",
             "url": "/cgi/ThirdParty/fndesk/index.cgi/",
             "gatewaySocket": "fndesk.sock",

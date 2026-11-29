@@ -62,7 +62,7 @@ function showToast(message, type = "info") {
   let icon = "fa-info-circle";
   if (type === "success") icon = "fa-check-circle";
   if (type === "error") icon = "fa-exclamation-triangle";
-  el.innerHTML = `<i class="fa ${icon}"></i> <span>${message}</span>`;
+  el.innerHTML = `<i class="fa ${icon}"></i> <span>${escapeHtml(message)}</span>`;
   container.appendChild(el);
   setTimeout(() => {
     el.style.opacity = "0";
@@ -86,6 +86,14 @@ async function ensureLanIp() {
     const res = await fetchApi("/status");
     if (res && res.lanIp && !isLoopbackHost(res.lanIp)) {
       cachedLanIp = res.lanIp;
+    }
+    const ipEl = document.getElementById("settingsLanIp");
+    if (ipEl && res && res.lanIp) {
+      ipEl.textContent = res.lanIp;
+    }
+    const logoutBtn = document.getElementById("btnLogout");
+    if (logoutBtn && res && res.hasPassword) {
+      logoutBtn.style.display = "inline-flex";
     }
   } catch (_) {}
   return cachedLanIp;
@@ -558,18 +566,22 @@ async function handleLoadOnlineUrl(inputUrl) {
       throw new Error(res.message || "未能获取在线图片");
     }
   } catch (err) {
-    // 降级：直接尝试前端加载
-    try {
-      setCropperMode("image", false);
-      state.cropper.isModified = true;
-      state.cropper.isExistingIcon = false;
-      loadCropperImage(url, false);
-      showToast("在线图片已加载", "success");
-      const bar = document.getElementById("onlineUrlBar");
-      if (bar) bar.style.display = "none";
-    } catch (_) {
-      showToast("获取在线图片失败: " + err.message, "error");
-    }
+    // 降级：直接尝试前端加载，并在实际 onload/onerror 时提示结果
+    setCropperMode("image", false);
+    state.cropper.isModified = true;
+    state.cropper.isExistingIcon = false;
+    state.cropper.hasRawSource = false;
+    state.cropper.rawSource = null;
+    loadCropperImage(url, false, false,
+      () => {
+        showToast("在线图片已加载", "success");
+        const bar = document.getElementById("onlineUrlBar");
+        if (bar) bar.style.display = "none";
+      },
+      () => {
+        showToast("获取在线图片失败: " + err.message, "error");
+      }
+    );
   } finally {
     if (btn) {
       btn.disabled = false;
@@ -578,28 +590,70 @@ async function handleLoadOnlineUrl(inputUrl) {
   }
 }
 
-function loadCropperImage(src, isExisting = false, hasRaw = false) {
+// 自动检测图片有效非透明主体边界，并计算贴合裁剪框的最佳缩放倍率
+function autoFitCropperScale(img) {
+  const iw = img.naturalWidth || img.width || 0;
+  const ih = img.naturalHeight || img.height || 0;
+  if (!iw || !ih) return 1.33;
+  try {
+    const S = 128;
+    const c = document.createElement("canvas");
+    c.width = S;
+    c.height = S;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, S, S);
+    const data = ctx.getImageData(0, 0, S, S).data;
+    let minX = S, minY = S, maxX = -1, maxY = -1;
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        if (data[(y * S + x) * 4 + 3] > 16) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX >= minX && maxY >= minY) {
+      const cw = (maxX - minX + 1) / S;
+      const ch = (maxY - minY + 1) / S;
+      const contentMax = Math.max(cw * iw, ch * ih) / Math.max(iw, ih);
+      if (contentMax > 0.05) {
+        const ideal = 1.0 / (0.75 * contentMax);
+        return Math.max(0.5, Math.min(4.0, parseFloat(ideal.toFixed(2))));
+      }
+    }
+  } catch (_) {}
+  return 1.33;
+}
+
+function loadCropperImage(src, isExisting = false, hasRaw = false, onSuccess, onFail) {
   if (!src) return;
   const img = new Image();
   if (!src.startsWith("data:")) {
     img.crossOrigin = "anonymous";
   }
-  img.onload = () => {
-    state.cropper.image = img;
+  const applyLoaded = (loadedImg) => {
+    state.cropper.image = loadedImg;
     state.cropper.isExistingIcon = isExisting;
     state.cropper.hasRawSource = hasRaw;
+    if (!isExisting && state.cropper.isModified) {
+      state.cropper.scale = autoFitCropperScale(loadedImg);
+    }
     renderCropCanvas();
+    if (typeof onSuccess === "function") onSuccess();
   };
+  img.onload = () => applyLoaded(img);
   img.onerror = () => {
     if (img.crossOrigin) {
       const fallbackImg = new Image();
-      fallbackImg.onload = () => {
-        state.cropper.image = fallbackImg;
-        state.cropper.isExistingIcon = isExisting;
-        state.cropper.hasRawSource = hasRaw;
-        renderCropCanvas();
+      fallbackImg.onload = () => applyLoaded(fallbackImg);
+      fallbackImg.onerror = () => {
+        if (typeof onFail === "function") onFail();
       };
       fallbackImg.src = src;
+    } else if (typeof onFail === "function") {
+      onFail();
     }
   };
   img.src = src;
@@ -849,33 +903,40 @@ function renderIcons() {
     }
     const isNative = Boolean(item.nativeInstalled);
     const tag = isNative
-      ? `<span class="icon-tag-native"><i class="fa fa-cube"></i> 飞牛原生</span>`
-      : `<span class="icon-tag-shortcut"><i class="fa fa-link"></i> 桌面快捷</span>`;
+      ? `<span class="icon-tag-native"><span class="tag-dot"></span>飞牛原生</span>`
+      : `<span class="icon-tag-shortcut"><span class="tag-dot"></span>桌面快捷</span>`;
+
+    const safeTitle = escapeHtml(item.fndata_Title);
+    const safeLan = escapeHtml(item.fndata_Lan || "未配置");
+    const safeWan = escapeHtml(item.fndata_Wan || "");
+    const safeImgSrc = escapeHtml(imgSrc);
+    const numId = parseInt(item.id, 10) || 0;
+    const addrText = `内网: ${safeLan}${safeWan ? ` · 外网: ${safeWan}` : ""}`;
 
     return `
-      <div class="icon-card">
-        <img class="icon-thumb" src="${imgSrc}" alt="${item.fndata_Title}" onerror="this.src='favicon.ico'">
-        <div class="icon-info">
-          <div class="icon-title">
-            <span>${item.fndata_Title}</span>
-            ${tag}
-          </div>
-          <div class="icon-meta" title="内网: ${item.fndata_Lan || "未配置"} | 外网: ${item.fndata_Wan || "未配置"}">
-            内网: ${item.fndata_Lan || "未配置"}${item.fndata_Wan ? ` · 外网: ${item.fndata_Wan}` : ""}
+      <article class="icon-card">
+        <div class="icon-card-head">
+          <img class="icon-thumb" src="${safeImgSrc}" alt="${safeTitle}" onerror="this.src='favicon.ico'">
+          <div class="icon-info">
+            <div class="icon-title" title="${safeTitle}">${safeTitle}</div>
+            <div class="icon-meta" title="${addrText}">${addrText}</div>
           </div>
         </div>
-        <div class="icon-actions">
-          <button class="btn btn-secondary btn-icon btn-sm" onclick="openIconPreview('${item.id}')" title="打开/测试访问">
-            <i class="fa fa-external-link"></i>
-          </button>
-          <button class="btn btn-secondary btn-icon btn-sm" onclick="editIcon(${item.id})" title="编辑图标">
-            <i class="fa fa-pencil"></i>
-          </button>
-          <button class="btn btn-secondary btn-icon btn-sm" style="color: var(--danger);" onclick="deleteIcon(${item.id})" title="删除">
-            <i class="fa fa-trash"></i>
-          </button>
+        <div class="icon-card-foot">
+          ${tag}
+          <div class="icon-actions">
+            <button class="btn btn-icon btn-sm" onclick="openIconPreview('${numId}')" title="打开/测试访问">
+              <i class="fa fa-external-link"></i>
+            </button>
+            <button class="btn btn-icon btn-sm" onclick="editIcon(${numId})" title="编辑图标">
+              <i class="fa fa-pencil"></i>
+            </button>
+            <button class="btn btn-icon btn-sm btn-del" onclick="deleteIcon(${numId})" title="删除">
+              <i class="fa fa-trash"></i>
+            </button>
+          </div>
         </div>
-      </div>
+      </article>
     `;
   }).join("");
 }
@@ -1112,10 +1173,12 @@ async function saveIcon() {
     }
   };
 
-  // 关键：若为文字图标、新上传/抓取/微调了图标，或新建图标时，导出并发送 iconDataUrl 与 rawIconDataUrl
-  if (!isEdit || state.cropper.isModified || state.cropper.mode === "text" || !payload.fndata_LanPic) {
+  // 关键：若为文字图标、新上传/抓取/微调了图标、新建图标或需要生成原生应用时，导出并发送 iconDataUrl 与 rawIconDataUrl
+  if (!isEdit || state.cropper.isModified || state.cropper.mode === "text" || !payload.fndata_LanPic || payload.generateNative) {
     const canvas = document.getElementById("studioCanvas");
-    payload.iconDataUrl = canvas.toDataURL("image/png");
+    try {
+      payload.iconDataUrl = canvas.toDataURL("image/png");
+    } catch (_) {}
     if (state.cropper.rawSource && state.cropper.rawSource.startsWith("data:")) {
       payload.rawIconDataUrl = state.cropper.rawSource;
     }
@@ -1156,9 +1219,9 @@ async function loadDockerContainers() {
   try {
     const data = await fetchApi("/docker/containers");
     state.dockerContainers = data.containers || [];
-    document.getElementById("statDockerContainers").textContent = state.dockerContainers.length;
 
     const select = document.getElementById("dockerSelect");
+    if (!select) return;
     select.innerHTML = '<option value="">-- 选择运行中的 Docker 容器一键填入 --</option>';
     state.dockerContainers.forEach(c => {
       const opt = document.createElement("option");
@@ -1178,12 +1241,23 @@ function handleDockerSelect(e) {
   document.getElementById("fieldTitle").value = item.matchedBrand || item.name;
   if (item.hostPort) {
     document.getElementById("fieldLan").value = item.hostPort;
-    handleSniffFavicon();
   } else if (item.lanUrl) {
     document.getElementById("fieldLan").value = item.lanUrl;
   }
+
   if (item.presetDataUrl) {
-    loadCropperImage(item.presetDataUrl);
+    setCropperMode("image", false);
+    state.cropper.isModified = true;
+    state.cropper.isExistingIcon = false;
+    state.cropper.hasRawSource = true;
+    state.cropper.rawSource = item.presetDataUrl;
+    state.cropper.scale = 1.0;
+    state.cropper.panX = 0;
+    state.cropper.panY = 0;
+    state.cropper.rotation = 0;
+    loadCropperImage(item.presetDataUrl, false, true);
+  } else if (item.hostPort) {
+    handleSniffFavicon();
   }
 }
 
@@ -1271,6 +1345,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 顶部操作栏
   document.getElementById("btnApplyDesktop").onclick = applyDesktop;
+  const btnMobileApply = document.getElementById("btnMobileApply");
+  if (btnMobileApply) btnMobileApply.onclick = applyDesktop;
+  const btnMobileAdd = document.getElementById("btnMobileAdd");
+  if (btnMobileAdd) btnMobileAdd.onclick = openAddIconModal;
   document.getElementById("btnRestoreDesktop").onclick = () => openModal("restoreConfirmModal");
   document.getElementById("btnConfirmRestore").onclick = restoreDesktop;
   document.getElementById("btnCancelRestore").onclick = () => closeModal("restoreConfirmModal");
@@ -1280,6 +1358,87 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnSettings").onclick = () => openModal("settingsModal");
   document.getElementById("btnCloseSettings").onclick = () => closeModal("settingsModal");
   document.getElementById("btnCancelSettings").onclick = () => closeModal("settingsModal");
+
+  // 登录认证与管理密码保存
+  async function submitLogin() {
+    const pwdInput = document.getElementById("loginPassword");
+    const password = pwdInput ? pwdInput.value : "";
+    if (!password) return showToast("请输入管理密码", "error");
+    const btn = document.getElementById("btnSubmitLogin");
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetchApi("/login", {
+        method: "POST",
+        body: JSON.stringify({ password })
+      });
+      if (res.token) {
+        localStorage.setItem("fndesk_token", res.token);
+      }
+      if (pwdInput) pwdInput.value = "";
+      closeModal("loginModal");
+      showToast(res.message || "登录成功", "success");
+      const logoutBtn = document.getElementById("btnLogout");
+      if (logoutBtn) logoutBtn.style.display = "inline-flex";
+      loadIcons();
+      loadDockerContainers();
+    } catch (err) {
+      showToast(err.message || "登录失败", "error");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  const btnSubmitLogin = document.getElementById("btnSubmitLogin");
+  if (btnSubmitLogin) btnSubmitLogin.onclick = submitLogin;
+  const loginPassword = document.getElementById("loginPassword");
+  if (loginPassword) {
+    loginPassword.onkeydown = e => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submitLogin();
+      }
+    };
+  }
+
+  const btnLogout = document.getElementById("btnLogout");
+  if (btnLogout) {
+    btnLogout.onclick = () => {
+      localStorage.removeItem("fndesk_token");
+      showToast("已退出登录", "info");
+      showLoginModal();
+    };
+  }
+
+  const btnSavePassword = document.getElementById("btnSavePassword");
+  if (btnSavePassword) {
+    btnSavePassword.onclick = async () => {
+      const oldPassword = document.getElementById("oldPassword")?.value || "";
+      const newPassword = document.getElementById("newPassword")?.value || "";
+      const confirmPassword = document.getElementById("confirmPassword")?.value || "";
+      if (!newPassword) return showToast("请输入新管理密码", "error");
+      if (newPassword !== confirmPassword) return showToast("两次输入的新密码不一致", "error");
+      btnSavePassword.disabled = true;
+      try {
+        await fetchApi("/change-password", {
+          method: "POST",
+          body: JSON.stringify({ oldPassword, newPassword })
+        });
+        const loginRes = await fetchApi("/login", {
+          method: "POST",
+          body: JSON.stringify({ password: newPassword })
+        });
+        if (loginRes.token) localStorage.setItem("fndesk_token", loginRes.token);
+        document.getElementById("passwordForm")?.reset();
+        closeModal("settingsModal");
+        showToast("管理密码已更新", "success");
+        if (btnLogout) btnLogout.style.display = "inline-flex";
+      } catch (err) {
+        showToast("更新密码失败: " + err.message, "error");
+      } finally {
+        btnSavePassword.disabled = false;
+      }
+    };
+  }
 
   // 添加图标
   document.getElementById("btnAddIcon").onclick = openAddIconModal;
@@ -1370,7 +1529,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // 全局/模态框剪贴板粘贴监听 (支持直接 Ctrl+V 粘贴图片或网络图片链接)
   document.addEventListener("paste", async e => {
     const modal = document.getElementById("editModal");
-    if (!modal || !modal.classList.contains("is-open")) return;
+    if (!modal || !modal.classList.contains("active")) return;
 
     const target = e.target;
     const isTextInput = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
@@ -1489,6 +1648,7 @@ document.addEventListener("DOMContentLoaded", () => {
   };
 
   // 挂载全局方法确保 inline onclick 100% 可调用
+  window.openIconPreview = openIconPreview;
   window.editIcon = editIcon;
   window.deleteIcon = deleteIcon;
 

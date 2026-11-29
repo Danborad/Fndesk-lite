@@ -376,6 +376,65 @@ function setPassword(newPwd) {
   fs.writeFileSync(PW_FILE, JSON.stringify({ hash, updatedAt: new Date().toISOString() }, null, 2), "utf8");
 }
 
+// 生成与校验基于当前密码哈希派生的 HMAC Token（修改密码后旧 Token 自动失效）
+function getAuthSecret() {
+  try {
+    if (fs.existsSync(PW_FILE)) {
+      const json = JSON.parse(fs.readFileSync(PW_FILE, "utf8"));
+      if (json && json.hash) return `fndesk_secret_${json.hash}`;
+    }
+  } catch (_) {}
+  return "fndesk_default_secret";
+}
+
+function createAuthToken() {
+  const payload = `${Date.now()}.${crypto.randomBytes(12).toString("hex")}`;
+  const sig = crypto.createHmac("sha256", getAuthSecret()).update(payload).digest("hex");
+  return `${payload}.${sig}`;
+}
+
+function verifyAuthToken(token) {
+  if (!hasPassword()) return true;
+  if (!token || typeof token !== "string") return false;
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+  const payload = `${parts[0]}.${parts[1]}`;
+  const sig = parts[2];
+  const expected = crypto.createHmac("sha256", getAuthSecret()).update(payload).digest("hex");
+  try {
+    return crypto.timingSafeEqual(Buffer.from(sig, "utf8"), Buffer.from(expected, "utf8"));
+  } catch (_) {
+    return false;
+  }
+}
+
+function getRequestToken(req) {
+  const headerToken = req.headers["x-auth-token"];
+  if (headerToken) return String(headerToken).trim();
+  const auth = req.headers["authorization"];
+  if (auth && /^Bearer\s+/i.test(auth)) {
+    return auth.replace(/^Bearer\s+/i, "").trim();
+  }
+  return "";
+}
+
+function isValidFndeskAppname(appname) {
+  return typeof appname === "string" && /^fndesk_[a-zA-Z0-9_-]+$/.test(appname);
+}
+
+function pgQuote(val) {
+  return "'" + String(val ?? "").replace(/'/g, "''") + "'";
+}
+
+function escapeBashDoubleQuote(val) {
+  return String(val ?? "")
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\$/g, "\\$")
+    .replace(/`/g, "\\`")
+    .replace(/[\r\n]/g, "");
+}
+
 // 读取图标配置
 function readIcons() {
   try {
@@ -475,12 +534,16 @@ function isValidImageBuffer(buf, contentType = "") {
   return false;
 }
 
-// HTTP GET 工具
+// HTTP GET 工具（限制最大响应体 10MB，防止大文件/无限流导致 OOM）
+const MAX_HTTP_BYTES = 10 * 1024 * 1024;
 function httpGet(getUrl, isBinary = false, redirects = 0) {
   if (redirects > 5) return Promise.reject(new Error("重定向过多"));
   return new Promise((resolve, reject) => {
     try {
       const u = new URL(getUrl);
+      if (u.protocol !== "http:" && u.protocol !== "https:") {
+        return reject(new Error("仅支持 http/https 协议"));
+      }
       const client = u.protocol === "https:" ? https : http;
       const req = client.get(getUrl, {
         headers: {
@@ -500,7 +563,16 @@ function httpGet(getUrl, isBinary = false, redirects = 0) {
           return reject(new Error(`HTTP ${res.statusCode}`));
         }
         const chunks = [];
-        res.on("data", c => chunks.push(c));
+        let totalBytes = 0;
+        res.on("data", c => {
+          totalBytes += c.length;
+          if (totalBytes > MAX_HTTP_BYTES) {
+            req.destroy();
+            res.destroy();
+            return reject(new Error("响应体过大"));
+          }
+          chunks.push(c);
+        });
         res.on("end", () => {
           resolve({
             contentType: res.headers["content-type"] || "",
@@ -520,25 +592,14 @@ function httpGet(getUrl, isBinary = false, redirects = 0) {
 async function fetchOnlineImageAsDataUrl(imgUrl) {
   let cleanUrl = String(imgUrl || "").trim();
   if (!cleanUrl) throw new Error("图片地址不能为空");
-  if (cleanUrl.startsWith("data:")) return cleanUrl;
+  if (cleanUrl.startsWith("data:image/")) return cleanUrl;
   if (!/^https?:\/\//i.test(cleanUrl)) {
     cleanUrl = "http://" + cleanUrl;
   }
   const { contentType, buffer } = await httpGet(cleanUrl, true);
-  let mime = contentType.split(";")[0].trim().toLowerCase();
-  if (!mime || !mime.startsWith("image/")) {
-    try {
-      const ext = path.extname(new URL(cleanUrl).pathname).toLowerCase();
-      if (ext === ".png") mime = "image/png";
-      else if (ext === ".jpg" || ext === ".jpeg") mime = "image/jpeg";
-      else if (ext === ".svg") mime = "image/svg+xml";
-      else if (ext === ".webp") mime = "image/webp";
-      else if (ext === ".ico") mime = "image/x-icon";
-      else if (ext === ".gif") mime = "image/gif";
-      else mime = "image/png";
-    } catch (_) {
-      mime = "image/png";
-    }
+  let mime = isValidImageBuffer(buffer, contentType);
+  if (!mime) {
+    throw new Error("目标地址返回的不是有效图片（可能是网页或防盗链拦截）");
   }
   return `data:${mime};base64,${buffer.toString("base64")}`;
 }
@@ -701,7 +762,7 @@ function extractPortAndPath(rawTarget, userProtocol) {
 
 // 同步飞牛官方数据库 (trim_sac.entry 与 appcenter.app_service) 以及磁盘 ui/config
 function syncAppDbAndConfig(appname, item) {
-  if (!appname || !item) return;
+  if (!isValidFndeskAppname(appname) || !item) return;
   // 仅对已启用且为原生应用 (fnAppicon === 1 或 nativeInstalled) 的条目同步系统原生配置
   if (Number(item.fnAppicon) !== 1 && item.nativeInstalled !== true) return;
 
@@ -785,20 +846,20 @@ function syncAppDbAndConfig(appname, item) {
     const appServiceUrl = `${lanProto}://\${host}:${targetPort}${targetPath}`;
 
     // 更新 trim_sac.entry
-    const sqlTrimSac = `UPDATE entry SET url = $$${entryUrlJson}$$, full_url = $$${fullUrl}$$, open_type = $$${openTypeStr}$$, updated_at = NOW() WHERE app_name = $$${appname}$$;`;
+    const sqlTrimSac = `UPDATE entry SET url = ${pgQuote(entryUrlJson)}, full_url = ${pgQuote(fullUrl)}, open_type = ${pgQuote(openTypeStr)}, updated_at = NOW() WHERE app_name = ${pgQuote(appname)};`;
     execFileSync("psql", ["-U", "postgres", "-d", "trim_sac", "-c", sqlTrimSac], { timeout: 3000 });
 
     // 更新 appcenter.app_service
-    const sqlAppCenter = `UPDATE app_service SET url = $$${appServiceUrl}$$, default_url = $$${appServiceUrl}$$, full_url = $$${fullUrl}$$, updated_at = NOW() FROM app WHERE app.id = app_service.app_id AND app.app_name = $$${appname}$$;`;
+    const sqlAppCenter = `UPDATE app_service SET url = ${pgQuote(appServiceUrl)}, default_url = ${pgQuote(appServiceUrl)}, full_url = ${pgQuote(fullUrl)}, updated_at = NOW() FROM app WHERE app.id = app_service.app_id AND app.app_name = ${pgQuote(appname)};`;
     execFileSync("psql", ["-U", "postgres", "-d", "appcenter", "-c", sqlAppCenter], { timeout: 3000 });
 
     // 4. 确保同步到飞牛用户桌面 (user_desktop_entry)，使桌面即时原生显示图标
     const sqlDesktopEntry = `
       INSERT INTO user_desktop_entry (uid, parent_id, item_type, app_name, service_name, sort, is_deleted, created_at, updated_at)
-      SELECT 1000, 0, 'entry', '${appname}', '${appname}.Application', (SELECT COALESCE(MAX(sort), 0) + 10 FROM user_desktop_entry WHERE uid = 1000), false, NOW(), NOW()
+      SELECT 1000, 0, 'entry', ${pgQuote(appname)}, ${pgQuote(`${appname}.Application`)}, (SELECT COALESCE(MAX(sort), 0) + 10 FROM user_desktop_entry WHERE uid = 1000), false, NOW(), NOW()
       WHERE NOT EXISTS (
         SELECT 1 FROM user_desktop_entry 
-        WHERE uid = 1000 AND app_name = '${appname}' AND service_name = '${appname}.Application' AND is_deleted = false
+        WHERE uid = 1000 AND app_name = ${pgQuote(appname)} AND service_name = ${pgQuote(`${appname}.Application`)} AND is_deleted = false
       );
     `;
     execFileSync("psql", ["-U", "postgres", "-d", "trim_sac", "-c", sqlDesktopEntry], { timeout: 3000 });
@@ -808,7 +869,7 @@ function syncAppDbAndConfig(appname, item) {
 }
 
 async function generateNativeApp(iconData, iconPngBase64) {
-  const id = iconData.id || Date.now();
+  const id = parseInt(iconData.id, 10) || Date.now();
   const appname = `fndesk_${id}`;
   const appBuildDir = path.join(DATA_DIR, "native_builds", appname);
 
@@ -820,7 +881,7 @@ async function generateNativeApp(iconData, iconPngBase64) {
   const manifestPath = path.join(appBuildDir, "manifest");
   const configPath = path.join(appBuildDir, "app", "ui", "config");
 
-  let title = iconData.fndata_Title || `应用_${id}`;
+  let title = String(iconData.fndata_Title || `应用_${id}`).replace(/[`\r\n]/g, "").trim() || `应用_${id}`;
   let protocol = iconData.fndata_Protocol || 0;
   let openInPage = iconData.OpenInPage || 0;
   const versionTs = iconData.updatedAt || Math.floor(Date.now() / 1000);
@@ -877,14 +938,18 @@ changelog        = \`• 由 Fndesk Lite 自动生成\`
   fs.writeFileSync(cgiPath, cgiContent, { encoding: "utf8", mode: 0o755 });
 
   if (iconPngBase64 && iconPngBase64.startsWith("data:image")) {
-    const base64Data = iconPngBase64.replace(/^data:image\/\w+;base64,/, "");
+    const base64Data = iconPngBase64.replace(/^data:image\/[^;]+;base64,/, "");
     const imgBuffer = Buffer.from(base64Data, "base64");
-    fs.writeFileSync(path.join(appBuildDir, "ICON.PNG"), imgBuffer);
-    fs.writeFileSync(path.join(appBuildDir, "ICON_256.PNG"), imgBuffer);
-    const uiImgDir = path.join(appBuildDir, "app", "ui", "images");
-    fs.mkdirSync(uiImgDir, { recursive: true });
-    fs.writeFileSync(path.join(uiImgDir, "icon_256.png"), imgBuffer);
-    fs.writeFileSync(path.join(uiImgDir, "icon_64.png"), imgBuffer);
+    // 仅当确认为合法 PNG 时才覆盖原生应用图标文件，避免将 SVG/非 PNG 文本写入 ICON.PNG 导致图标损坏
+    const isPng = imgBuffer.length >= 8 && imgBuffer[0] === 0x89 && imgBuffer[1] === 0x50 && imgBuffer[2] === 0x4e && imgBuffer[3] === 0x47;
+    if (isPng) {
+      fs.writeFileSync(path.join(appBuildDir, "ICON.PNG"), imgBuffer);
+      fs.writeFileSync(path.join(appBuildDir, "ICON_256.PNG"), imgBuffer);
+      const uiImgDir = path.join(appBuildDir, "app", "ui", "images");
+      fs.mkdirSync(uiImgDir, { recursive: true });
+      fs.writeFileSync(path.join(uiImgDir, "icon_256.png"), imgBuffer);
+      fs.writeFileSync(path.join(uiImgDir, "icon_64.png"), imgBuffer);
+    }
   }
 
   return new Promise((resolve, reject) => {
@@ -926,13 +991,13 @@ function buildCgiContent(iconData, appname) {
   return `#!/bin/bash
 # Auto generated CGI redirect by Fndesk Lite
 # FNDESK_SMART_ROUTER_V5
-APPNAME="${app}"
+APPNAME="${escapeBashDoubleQuote(app)}"
 SUBDOMAIN=$(echo "\${APPNAME}" | tr '[:upper:]' '[:lower:]' | sed 's/_/-/g')
-TARGET_LAN="${lan}"
-TARGET_WAN="${wan}"
-PROTOCOL="${protocol}"
-OPEN_IN_PAGE="${openInPage}"
-NAS_LAN_IP="${getLanIp()}"
+TARGET_LAN="${escapeBashDoubleQuote(lan)}"
+TARGET_WAN="${escapeBashDoubleQuote(wan)}"
+PROTOCOL="${escapeBashDoubleQuote(protocol)}"
+OPEN_IN_PAGE="${escapeBashDoubleQuote(openInPage)}"
+NAS_LAN_IP="${escapeBashDoubleQuote(getLanIp())}"
 
 # 提取请求 Host (优先取 HTTP_HOST，去端口；兼容 IPv6)
 RAW_HOST="\${HTTP_HOST:-}"
@@ -1245,7 +1310,10 @@ async function refreshNativeDesktopApps() {
       const imagePath = path.join(IMG_DIR, path.basename(lanPic));
       if (fs.existsSync(imagePath)) {
         const imageBuffer = fs.readFileSync(imagePath);
-        iconDataUrl = `data:image/png;base64,${imageBuffer.toString("base64")}`;
+        const ext = path.extname(imagePath).toLowerCase();
+        if (ext === ".png") {
+          iconDataUrl = `data:image/png;base64,${imageBuffer.toString("base64")}`;
+        }
       }
     }
 
@@ -1286,8 +1354,11 @@ async function refreshNativeDesktopApps() {
 }
 
 async function uninstallNativeApp(appname) {
+  if (!isValidFndeskAppname(appname)) {
+    throw new Error("非法的原生应用名称");
+  }
   try {
-    execFileSync("psql", ["-U", "postgres", "-d", "trim_sac", "-c", `UPDATE user_desktop_entry SET is_deleted = true, updated_at = NOW() WHERE app_name = $$${appname}$$;`], { timeout: 3000 });
+    execFileSync("psql", ["-U", "postgres", "-d", "trim_sac", "-c", `UPDATE user_desktop_entry SET is_deleted = true, updated_at = NOW() WHERE app_name = ${pgQuote(appname)};`], { timeout: 3000 });
   } catch (_) {}
   return new Promise((resolve, reject) => {
     const proc = spawn(APPCENTER_CLI, ["uninstall", appname], { env: process.env });
@@ -1327,15 +1398,22 @@ function sendText(res, statusCode, text, contentType = "text/plain; charset=utf-
 // 解析 JSON Body
 function parseJsonBody(req) {
   return new Promise((resolve, reject) => {
-    let body = "";
+    const chunks = [];
+    let totalBytes = 0;
+    let aborted = false;
     req.on("data", chunk => {
-      body += chunk;
-      if (body.length > 10 * 1024 * 1024) {
+      if (aborted) return;
+      totalBytes += chunk.length;
+      if (totalBytes > 10 * 1024 * 1024) {
+        aborted = true;
         req.destroy();
-        reject(new Error("请求体过大"));
+        return reject(new Error("请求体过大"));
       }
+      chunks.push(chunk);
     });
     req.on("end", () => {
+      if (aborted) return;
+      const body = Buffer.concat(chunks).toString("utf8");
       if (!body.trim()) return resolve({});
       try {
         resolve(JSON.parse(body));
@@ -1343,7 +1421,9 @@ function parseJsonBody(req) {
         reject(new Error("JSON 格式错误"));
       }
     });
-    req.on("error", reject);
+    req.on("error", err => {
+      if (!aborted) reject(err);
+    });
   });
 }
 
@@ -1379,8 +1459,12 @@ function serveStatic(req, res, pathname) {
 
   if (relativePath.startsWith("deskdata/img/")) {
     const imgName = relativePath.replace("deskdata/img/", "");
-    const fullPath = path.join(IMG_DIR, imgName);
-    if (fs.existsSync(fullPath)) {
+    const resolvedImgDir = path.resolve(IMG_DIR) + path.sep;
+    const fullPath = path.resolve(IMG_DIR, imgName);
+    if (!fullPath.startsWith(resolvedImgDir)) {
+      return sendText(res, 403, "Forbidden");
+    }
+    if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
       const ext = path.extname(fullPath).toLowerCase();
       const mime = MIME_TYPES[ext] || "application/octet-stream";
       res.writeHead(200, { "Content-Type": mime, "Cache-Control": "no-cache, must-revalidate", "Access-Control-Allow-Origin": "*" });
@@ -1388,10 +1472,10 @@ function serveStatic(req, res, pathname) {
     }
   }
 
-  const staticBase = __dirname;
-  const targetPath = path.join(staticBase, relativePath);
+  const staticBase = path.resolve(__dirname);
+  const targetPath = path.resolve(staticBase, relativePath);
 
-  if (!targetPath.startsWith(staticBase)) {
+  if (targetPath !== staticBase && !targetPath.startsWith(staticBase + path.sep)) {
     return sendText(res, 403, "Forbidden");
   }
 
@@ -1425,13 +1509,27 @@ async function handleRequest(req, res) {
   const parsedUrl = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
   const pathname = parsedUrl.pathname;
 
+  // 鉴权检查：已设置管理密码时，对管理与写操作 API 强制校验 Token
+  // 放行 /api/status、/api/desktop-status、/api/login 及桌面注入读取所需的只读 /api/icons
+  const isPublicApi =
+    (pathname === "/api/status" && req.method === "GET") ||
+    (pathname === "/api/desktop-status" && req.method === "GET") ||
+    (pathname === "/api/icons" && req.method === "GET") ||
+    (pathname === "/api/login" && req.method === "POST");
+
+  if (pathname.startsWith("/api/") && !isPublicApi && hasPassword()) {
+    if (!verifyAuthToken(getRequestToken(req))) {
+      return sendJson(res, 401, { success: false, message: "未登录或登录已过期" });
+    }
+  }
+
   // 1. 系统就绪状态
   if (pathname === "/api/status" && req.method === "GET") {
     const hasPw = hasPassword();
     return sendJson(res, 200, {
       success: true,
       ready: true,
-      version: "2.5.1",
+      version: "2.5.6",
       hasPassword: hasPw,
       appName: "fndesk",
       nodeVersion: process.version,
@@ -1478,10 +1576,10 @@ async function handleRequest(req, res) {
     const body = await parseJsonBody(req);
     if (!hasPassword()) {
       if (body.password) setPassword(body.password);
-      return sendJson(res, 200, { success: true, message: "初始密码设置成功", token: "fndesk_init_token" });
+      return sendJson(res, 200, { success: true, message: "初始密码设置成功", token: createAuthToken() });
     }
     if (verifyPassword(body.password)) {
-      const token = crypto.randomBytes(16).toString("hex");
+      const token = createAuthToken();
       return sendJson(res, 200, { success: true, message: "登录成功", token });
     }
     return sendJson(res, 401, { success: false, message: "管理密码错误" });
@@ -1651,9 +1749,12 @@ async function handleRequest(req, res) {
     return sendJson(res, 200, { success: true, message: "图标保存成功", item: itemData });
   }
 
-  // 删除图标
+    // 删除图标
   if (pathname.startsWith("/api/icons/") && req.method === "DELETE") {
     const id = parseInt(pathname.replace("/api/icons/", ""), 10);
+    if (!Number.isInteger(id) || id <= 0) {
+      return sendJson(res, 400, { success: false, message: "非法的图标 ID" });
+    }
     const icons = readIcons();
     const target = icons.find(i => parseInt(i.id, 10) === id);
     if (target && target.appname) {
@@ -1721,11 +1822,12 @@ async function handleRequest(req, res) {
     const body = await parseJsonBody(req);
     if (!body.dataUrl) return sendJson(res, 400, { success: false, message: "缺少 dataUrl" });
 
-    const id = body.id || Date.now();
+    const rawId = String(body.id || Date.now()).replace(/[^a-zA-Z0-9_-]/g, "");
+    const id = rawId || String(Date.now());
     const ext = body.dataUrl.includes("image/svg") ? "svg" : "png";
     const fileName = `${id}.${ext}`;
     const savePath = path.join(IMG_DIR, fileName);
-    const base64Data = body.dataUrl.replace(/^data:image\/\w+;base64,/, "");
+    const base64Data = body.dataUrl.replace(/^data:image\/[^;]+;base64,/, "");
     fs.writeFileSync(savePath, Buffer.from(base64Data, "base64"));
 
     return sendJson(res, 200, { success: true, path: `/deskdata/img/${fileName}` });

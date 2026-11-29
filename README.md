@@ -1,68 +1,66 @@
-# Fndesk Lite · 飞牛桌面图标工坊
+# Fndesk Lite & UGDesk Lite · 飞牛 / 绿联桌面图标工坊
 
 <div align="center">
 
-**极简 · 纯净 · 完全开源 —— 专注飞牛桌面图标与应用快捷方式管理**
+**极简 · 纯净 · 开源 —— 专注 NAS 桌面图标与原生应用入口管理**
 
-为 [飞牛 fnOS](https://www.fnnas.com/) 打造的轻量级套件：告别闭源臃肿与无关杂项，只做一件事 —— 把桌面图标与应用快捷方式做到最好用。
+为 **[飞牛 fnOS](https://www.fnnas.com/)** 与 **[绿联 UGOS Pro](https://www.ugnas.com/)** 分别打造的轻量级桌面图标与原生应用管理套件。
 
-> **v2.5 起：已彻底移除「桌面卡片 / WeTab 小组件」模块，纯图标工坊，更轻更专注。**
-
-![version](https://img.shields.io/badge/version-2.5.1-3b82f6?style=flat-square)
-![platform](https://img.shields.io/badge/platform-fnOS-10b981?style=flat-square)
+![fnOS version](https://img.shields.io/badge/fnOS-v2.5.6-3b82f6?style=flat-square)
+![UGOS Pro version](https://img.shields.io/badge/UGOS_Pro-v1.0.0-10b981?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![runtime](https://img.shields.io/badge/runtime-Node.js-339933?style=flat-square)
+
+**[📘 飞牛 fnOS 版详细文档](./docs/FNOS.md)** &nbsp;|&nbsp; **[📗 绿联 UGOS Pro 版详细文档](./docs/UGOS.md)** &nbsp;|&nbsp; **[⬇️ 下载最新版安装包](https://github.com/Danborad/Fndesk-lite/releases/latest)**
 
 </div>
 
 ---
 
-## 📸 界面预览
+## 🔀 双平台版本对比
 
-### 管理面板
-
-浅色主题下的一页式管理面板：图标总览、原生应用、快捷方式与 Docker 容器状态一眼可见。
-
-![管理面板 · 浅色主题](docs/screenshots/home-light.png)
-
-### 添加 / 编辑图标
-
-左侧填写应用信息（支持 Docker 一键导入），右侧为所见即所得的图标裁剪工坊。
-
-![添加图标 · 图标工坊](docs/screenshots/add-icon-light.png)
-
-> 以上截图均为演示数据，与任何真实环境无关。
+| 特性 | 飞牛 fnOS 版（`Fndesk Lite`） | 绿联 UGOS Pro 版（`UGDesk Lite`） |
+| --- | --- | --- |
+| **当前版本** | `v2.5.6` | `v1.0.0`（Build `0009`） |
+| **安装包格式** | `fndesk.fpk` | `ugdesk_1.0.0.0009_amd64.upk` / `arm64.upk` |
+| **后端技术栈** | 纯开源 Node.js（零闭源二进制） | 零依赖 Go 原生静态二进制（`CGO_ENABLED=0`） |
+| **UI 风格** | Liquid Glass 浅/深双模 + 手机端适配 | Liquid Glass 浅/深双模 + 手机端适配 |
+| **品牌图标** | 黑金高定 `FN` | 黑金高定 `UG` |
+| **原生应用生成** | 一键生成飞牛原生应用，支持应用中心卸载 | 一键打包并自动安装极简原生 `.upk`（~600KB），支持手机 App「三方应用」显示与自动卸载 |
+| **Docker 导入** | 自动嗅探运行中容器与映射端口 | Go 直连 Docker Socket，支持 `host` 模式与多端口 Compose 快捷切换芯片 |
+| **桌面联动** | 支持桌面快捷方式 & 原生应用 | 原生 `.accessctrl` 快捷方式同步 + 原生应用自动去重 |
+| **详细介绍** | [查看飞牛版文档 →](./docs/FNOS.md) | [查看绿联版文档 →](./docs/UGOS.md) |
 
 ---
 
-## ✨ 核心亮点
+## 一、飞牛 fnOS 版（Fndesk Lite v2.5.6）
 
-- **⚡ 飞牛原生应用图标（Native App）**
-  - 基于飞牛官方套件规范，一键生成独立的 APP 桌面图标与启动项。
-  - 完全独立存在，可在飞牛应用中心随时**一键干净卸载**，不污染系统、不残留冗余文件。
-  - 跨端体验一致：Web 桌面、飞牛手机 APP、FN Connect 远程访问均可原生显示。
+专为飞牛 fnOS 打造的纯开源桌面图标工坊，默认监听 `9990` 端口。
 
-- **🎨 专业级图标工坊（Icon Studio）**
-  - **苹果级 Squircle 平滑圆角**：内置仿 iOS / macOS 连续曲率超椭圆算法，告别生硬机械圆角。
-  - **尺寸与留白**：滚轮 / 按钮自由缩放（10% ~ 2000%），内边距留白让标志拥有呼吸感。
-  - **多种取图方式**：本地上传、在线图片地址粘贴、Ctrl+V 剪贴板粘贴、网站 Favicon 自动嗅探。
-  - **无损二次编辑**：原始素材（含 SVG 矢量图）会一并持久化保存，反复编辑不回放大、不丢边缘。
-  - **文字图标**：直接输入文字生成图标，支持换行排版、字号与字色自定义。
-  - **丰富底色**：透明 / 纯色（内置 16 款常用色板）/ 自定义取色。
+- **Liquid Glass 双模界面**：浅色 / 深色磨砂玻璃主题切换、3 栏统计对齐、手机端全适配。
+- **专业级图标工坊**：苹果级 Squircle 平滑圆角、上传图片自动缩放适配、本地/网络/剪贴板 `Ctrl+V`/Favicon 自动嗅探、文字图标与无损二次编辑。
+- **飞牛原生应用 & 桌面快捷方式**：一键生成独立飞牛原生应用（Web、手机 App、FN Connect 均可显示），支持在应用中心一键卸载；自动备份出厂 `index.html` 支持无痕还原。
+- **安全加固**：HMAC Token 鉴权、路径穿越/XSS/SQL/CGI 安全防护。
 
-- **🐳 Docker 容器一键导入**
-  - 自动嗅探 NAS 上正在运行的 Docker 容器列表，一键带入容器名称与对外映射端口，免手动记忆。
+### 界面预览
 
-- **🌐 高清 Favicon 自动嗅探**
-  - 输入网址或端口，后端自动抓取目标站点的 Favicon / Apple Touch Icon，无需到处找图。
+![管理面板 · 浅色主题](docs/screenshots/home-light.png)
+![添加图标 · 图标工坊](docs/screenshots/add-icon-light.png)
 
-- **🖥️ 智能路由与直达打开**
-  - 自动识别访问方式（内网 IP / 公网域名 / 飞牛 ID 二级路径），图标点击直达应用，不再跳回登录页。
+> 完整安装、构建与使用说明请查看 👉 **[飞牛 fnOS 版详细文档](./docs/FNOS.md)**。
 
-- **🚀 极简纯净的开源架构**
-  - **零外部二进制黑盒**：不含任何闭源 `*-go` 可执行程序。
-  - **原生 Node.js 服务**：全开源 JavaScript 实现，透明、安全、可控，常驻内存仅十余兆。
-  - **一键还原防搞坏**：自动备份出厂 `index.html`，随时无损还原飞牛桌面。
+---
+
+## 二、绿联 UGOS Pro 版（UGDesk Lite v1.0.0）
+
+专为绿联 UGOS Pro 打造的零依赖 Go 原生版桌面图标工坊，完整适配绿联只读应用沙盒与官方应用中心规范。
+
+- **一键自动安装极简原生 `.upk`（突破手机 App 限制）**：
+  - 在「设置」中配置一次绿联管理员账号与默认存储卷，即可直接走绿联官方应用中心通道一键打包并安装任意应用为极简 `.upk`（单应用仅 ~600KB、内存 < 1MB、0% CPU、不占端口），在 **PC 桌面与绿联手机端 App「三方应用」** 同步显示，点击由绿联原生应用窗口打开；删除图标时同步自动卸载。
+  - 也支持手动导出 `.upk` 文件或零侵入同步绿联原生 `.accessctrl` 桌面快捷方式（自动去重，不修改系统网页）。
+- **Docker 深度嗅探**：Go 原生直连 `/run/docker.sock`，精准识别 `host` 网络模式（`Moviepilot`、`qBittorrent`、`Transmission`、`CloudDrive2`、`Lucky` 等）及多端口 Compose 容器（支持界面芯片一键切换端口）。
+- **标准双架构打包**：支持 `amd64` 与 `arm64`，提供一键构建脚本 `./ugdesk/build-upk.sh`。
+
+> 完整安装、Docker 放行配置与构建说明请查看 👉 **[绿联 UGOS Pro 版详细文档](./docs/UGOS.md)**。
 
 ---
 
@@ -72,108 +70,40 @@ Fndesk Lite 的想法与起点，来自飞牛社区里那个令人惊艳的项�
 
 > **[IMGZCQ/Fndesk](https://github.com/IMGZCQ/Fndesk)** —— *飞牛桌面百宝箱 · 桌面图标管理工具 · 飞牛补全计划*
 
-原作者以一己之力把「我的飞牛我做主」这件事做到了极致：主题复刻、动态壁纸、图标与文件夹管理、
-桌面小组件、音乐播放器、右键菜单拓展…… 它证明了飞牛的桌面可以被玩到什么程度，
-也给了无数人改造自家 NAS 的勇气与灵感。**Fndesk Lite 正是站在这个肩膀上出发的。** 💙
-
-Fndesk Lite 与原项目的关系，是一次**聚焦式的重构**，而非替代：
-
-| | [IMGZCQ/Fndesk](https://github.com/IMGZCQ/Fndesk) | Fndesk Lite（本项目） |
-| --- | --- | --- |
-| 定位 | 飞牛桌面**百宝箱**（全能） | 飞牛桌面**图标工坊**（聚焦） |
-| 形态 | 含闭源 `fndesk-go` 二进制 | 纯开源 Node.js，零外部二进制 |
-| 覆盖 | 主题 / 壁纸 / 图标 / 组件 / 音乐 / 右键菜单… | 图标 · 快捷方式 · 飞牛原生应用 |
-| 资源占用 | 功能丰富，体积较大 | 十余兆内存，极简常驻 |
-
-如果你想体验完整的「飞牛百宝箱」，请直接前往原项目；如果你只想要**干净、轻量、可控**的
-图标与桌面入口管理，那么 Fndesk Lite 就是为你准备的。
-
-再次感谢 **IMGZCQ** 与所有为飞牛生态付出心血的开发者 🙌
+再次感谢 **IMGZCQ** 与所有为 NAS 开源生态付出心血的开发者 🙌
 
 ---
 
 ## 📦 下载安装包
 
-不想自己打包？直接下载编译好的套件包（`fndesk.fpk`）手动安装即可：
-
-- **[⬇️ 下载最新版 fndesk.fpk](https://github.com/Danborad/Fndesk-lite/releases/latest)** —— 版本号见仓库 Releases 标签
-- 目录内也保留了 [`fndesk.fpk`](./fndesk.fpk)（对应最新一次提交）
-
-安装方式：飞牛应用中心 → 左下角 **手动安装** → 选择 `fndesk.fpk`。
-
----
-
-## 🛠️ 安装与使用
-
-### 1. 打包安装包
-
-```bash
-./build-fpk.sh            # 生成 fndesk.fpk
-```
-
-### 2. 应用中心安装
-
-在飞牛应用中心左下角选择 **手动安装**，选中生成的 `fndesk.fpk` 即可。
-
-### 3. 本地开发安装
-
-```bash
-appcenter-cli install-local
-```
-
-### 4. 访问管理面板
-
-```
-http://<你的飞牛 NAS 内网 IP>:9990/
-```
-
-或在飞牛桌面直接点击 **Fndesk Lite** 快捷方式进入。
+- **[⬇️ 前往 Releases 下载最新版（含飞牛 `.fpk` 与绿联 `amd64`/`arm64` `.upk`）](https://github.com/Danborad/Fndesk-lite/releases/latest)**
+- 仓库根目录也保留了最新飞牛套件 [`fndesk.fpk`](./fndesk.fpk)。
 
 ---
 
 ## 📁 项目结构
 
-```
+```text
 .
-├── manifest                 # 飞牛套件元数据配置
-├── cmd/
-│   └── main                 # 套件启动、停止、守护与健康检查脚本
-├── config/
-│   ├── privilege            # 套件运行权限配置（root）
-│   └── resource             # 依赖资源描述
 ├── docs/
-│   ├── screenshots/         # README 展示截图（浅色主题演示数据）
-│   ├── icon.png             # 品牌图标（512px 母版）
-│   └── icon-source.png      # 图标原始设计图
-├── tools/
-│   └── make-icons.py        # 从设计图一键生成全套图标（圆角裁切 + 多尺寸）
-├── app/
-│   ├── server/
-│   │   ├── server.js        # 核心轻量 Node.js 后端服务（端口 9990）
-│   │   ├── index.html       # 单页管理控制台
-│   │   ├── app.js           # 前端交互与 Icon Studio Canvas 渲染引擎
-│   │   ├── style.css        # 现代玻璃拟态 UI 样式
-│   │   ├── fonts/           # 本地离线 FontAwesome 矢量图标
-│   │   ├── static/          # 桌面注入脚本
-│   │   └── fndesk_app/      # 原生应用生成模板骨架
-│   └── ui/
-│       ├── config           # 飞牛桌面应用入口声明
-│       └── index.cgi        # 轻量 CGI 反向代理网关
-└── wizard/                  # 安装与卸载向导
+│   ├── FNOS.md              # 飞牛 fnOS 版详细介绍
+│   ├── UGOS.md              # 绿联 UGOS Pro 版详细介绍
+│   └── screenshots/         # 界面预览截图
+├── app/                     # 飞牛版 Node.js 后端与前端源码
+├── cmd/ config/ wizard/     # 飞牛版套件打包与生命周期脚本
+├── build-fpk.sh             # 飞牛版 .fpk 一键构建脚本
+├── fndesk.fpk               # 最新飞牛版安装包
+└── ugdesk/                  # 绿联 UGOS Pro 版独立工程
+    ├── cmd/
+    │   ├── ugdesk/          # 零依赖 Go 原生后端（含应用中心联动与原生同步）
+    │   └── ugdesk-stub/     # 极简原生 .upk 休眠守护壳
+    ├── rootfs_common/       # 绿联版前端界面与黑金 UG 图标
+    ├── project.yaml         # 绿联 ugcli 标准工程配置
+    └── build-upk.sh         # 绿联双架构 .upk 一键构建脚本
 ```
-
----
-
-## 🔒 数据与安全
-
-- **数据存储路径**：所有图标配置存储于 `@appshare/fndesk/deskdata/data.json`，升级或重装均可保留。
-- **管理密码**：首次进入可设置管理密码（SHA-256 加盐保存于 `pw.json`）；忘记密码时删除 `deskdata/pw.json` 即可重新初始化。
-- **一键还原**：自动备份出厂桌面 `index.html`，支持随时无痕还原，避免改坏系统。
 
 ---
 
 ## 📄 开源许可证
 
 本项目基于 [MIT 许可证](LICENSE) 开源，欢迎 Fork、提交 PR 或 Issue。
-
-原项目 [IMGZCQ/Fndesk](https://github.com/IMGZCQ/Fndesk) 版权归其原作者所有，本项目对其表示诚挚敬意与感谢。

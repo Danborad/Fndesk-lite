@@ -1,0 +1,42 @@
+spec_version: "2.1"
+app_id: com.danborad.ugdesk
+version: 1.0.0
+support_arch:
+  - amd64
+  - arm64
+supports:
+  - pc
+  - app
+start_cmd: bin/ugdesk
+dynamic_port:
+  - key: http
+    protocol: tcp
+    scope: loopback
+    inject:
+      - type: env
+        name: PORT
+proxy_path: api
+open_type: inner
+tag_types:
+  - utility
+depend_fw_version: "1.18.0.0000"
+permissions:
+  - NETWORK.ACCESS_INTERNET
+privacy_policy_link:
+  - https://github.com/Danborad/Fndesk-lite
+license_agreement_link:
+  - https://github.com/Danborad/Fndesk-lite
+source_code_link:
+  - https://github.com/Danborad/Fndesk-lite
+technical_support_link:
+  - https://github.com/Danborad/Fndesk-lite/issues
+
+i18n:
+  en-US:
+    name: UGDesk Lite
+    description: Lightweight icon studio and shortcut manager for UGREEN UGOS Pro with Liquid Glass UI, Docker import and auto favicon sniffing.
+    author: Danborad
+  zh-CN:
+    name: UGDesk Lite
+    description: 极简纯净的绿联桌面图标工坊：支持 Liquid Glass 液态玻璃界面、Docker 容器一键导入、Favicon 自动嗅探与 Squircle 图标裁剪。
+    author: Danborad

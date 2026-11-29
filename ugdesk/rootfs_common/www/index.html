@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UGDesk Lite - 绿联桌面图标工坊</title>
+  <link rel="icon" href="favicon.ico" type="image/x-icon">
+  <link rel="stylesheet" href="fonts/font-awesome.min.css">
+  <link rel="stylesheet" href="style.css?v=1009">
+  <script>
+    // 尽早应用已保存的主题，避免刷新时闪白/闪黑
+    (function () {
+      try {
+        if (localStorage.getItem("fndesk_theme") === "light") {
+          document.documentElement.classList.add("theme-light-pre");
+        }
+      } catch (_) {}
+    })();
+  </script>
+</head>
+<body>
+  <!-- 单色系液态玻璃弥散背景光晕 -->
+  <div class="mesh-bg" aria-hidden="true">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+    <div class="refraction-arc"></div>
+  </div>
+
+  <!-- 顶部极简导航栏 -->
+  <header class="navbar">
+    <div class="brand">
+      <div class="brand-title">
+        <span>UGDesk Lite</span>
+        <span class="badge-version">v1.0.0</span>
+      </div>
+      <div class="desktop-status-badge" id="badgeDesktopStatus" title="绿联桌面注入状态">
+        <span class="status-dot"></span>
+        <span id="textDesktopStatus">检查中...</span>
+      </div>
+    </div>
+    <div class="nav-actions">
+      <!-- 立即生效与一键还原桌面防搞坏操作按钮 -->
+      <button class="btn btn-apply btn-sm" id="btnApplyDesktop" title="将配置好的快捷图标立即同步到绿联桌面">
+        <i class="fa fa-bolt"></i> <span>立即生效</span>
+      </button>
+      <button class="btn btn-restore btn-sm" id="btnRestoreDesktop" title="安全防搞坏：一键还原官方纯净桌面，移除所有注入">
+        <i class="fa fa-history"></i> <span>还原桌面</span>
+      </button>
+
+      <div class="nav-divider"></div>
+
+      <button class="btn btn-secondary btn-sm" id="btnRefresh" title="刷新列表">
+        <i class="fa fa-refresh" id="refreshIcon"></i> <span>刷新</span>
+      </button>
+      <button class="btn btn-secondary btn-sm" id="btnThemeToggle" title="切换浅色 / 深色模式">
+        <i class="fa fa-moon-o" id="themeIcon"></i> <span id="themeLabel">浅色</span>
+      </button>
+      <button class="btn btn-secondary btn-sm" id="btnSettings" title="设置与密码">
+        <i class="fa fa-cog"></i> <span>设置</span>
+      </button>
+      <button class="btn btn-primary btn-sm" id="btnAddIcon">
+        <i class="fa fa-plus"></i> <span>添加图标</span>
+      </button>
+      <button class="btn btn-secondary btn-sm" id="btnLogout" title="退出登录" style="display:none;">
+        <i class="fa fa-sign-out"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主体视图 -->
+  <main class="main-container">
+    <!-- 3 栏核心指标卡片（与下方 3 列网格严格对齐） -->
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon"><i class="fa fa-th-large"></i></div>
+        <div>
+          <div class="stat-value" id="statTotalIcons">0</div>
+          <div class="stat-label">已配置图标</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon"><i class="fa fa-external-link"></i></div>
+        <div>
+          <div class="stat-value" id="statNativeApps">0</div>
+          <div class="stat-label">新标签页入口</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon"><i class="fa fa-window-maximize"></i></div>
+        <div>
+          <div class="stat-value" id="statShortcuts">0</div>
+          <div class="stat-label">页内窗口入口</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 应用图标视图 -->
+    <div id="tabViewIcons">
+      <!-- 工具与筛选条 -->
+      <section class="toolbar">
+        <div class="search-box">
+          <i class="fa fa-search"></i>
+          <input type="text" id="searchInput" placeholder="搜索应用名称、端口或访问地址...">
+        </div>
+        <div class="segmented-control" id="filterSegment">
+          <button class="segmented-btn active" data-filter="all">全部图标</button>
+          <button class="segmented-btn" data-filter="native">新标签页</button>
+          <button class="segmented-btn" data-filter="shortcut">页内窗口</button>
+        </div>
+      </section>
+
+      <!-- 图标网格展示 -->
+      <section class="icon-grid" id="iconGrid">
+        <!-- 动态加载填充 -->
+      </section>
+    </div>
+  </main>
+
+  <!-- 手机端底部悬浮液态玻璃操作栏 -->
+  <div class="mobile-fab-bar">
+    <button class="btn btn-apply" id="btnMobileApply">
+      <i class="fa fa-bolt"></i> <span>立即生效</span>
+    </button>
+    <button class="btn btn-primary" id="btnMobileAdd">
+      <i class="fa fa-plus"></i> <span>添加图标</span>
+    </button>
+  </div>
+
+  <!-- 图标裁剪与应用配置一体化模态框 (极简紧凑一页展示) -->
+  <div class="modal-overlay" id="editModal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 class="modal-title" id="editModalTitle">
+          <i class="fa fa-crop" style="color: var(--accent);"></i> 图标裁剪与应用配置
+        </h3>
+        <button class="btn btn-secondary btn-icon" id="btnCloseEditModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="iconForm" onsubmit="return false;">
+          <input type="hidden" id="fieldId">
+          <input type="hidden" id="fieldLanPic">
+          <input type="hidden" id="fieldIconDataUrl">
+          <input type="hidden" id="fieldAppname">
+          <input type="hidden" id="fieldFnAppicon">
+
+          <div class="modal-two-col">
+            <!-- 左列：应用基础配置 -->
+            <div class="modal-col-form">
+              <div class="form-row">
+                <div class="form-group" style="flex: 1.2;">
+                  <label class="form-label">* 应用名称</label>
+                  <input type="text" class="form-control" id="fieldTitle" required placeholder="如：Jellyfin、青龙、New-API">
+                </div>
+                <div class="form-group" style="flex: 1;">
+                  <label class="form-label"><i class="fa fa-docker" style="color: var(--accent);"></i> Docker 导入</label>
+                  <select class="form-control" id="dockerSelect">
+                    <option value="">-- 选择容器 --</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label">* 内网端口或地址</label>
+                  <input type="text" class="form-control" id="fieldLan" placeholder="如 3000、7863/panel">
+                  <div class="docker-port-chips" id="dockerPortChips" style="display: none;"></div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">公网地址 (WAN)</label>
+                  <input type="text" class="form-control" id="fieldWan" placeholder="如 https://nas.example.com">
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label">打开方式</label>
+                  <select class="form-control" id="fieldOpenInPage">
+                    <option value="0">新标签页打开 (URL)</option>
+                    <option value="1">桌面页内窗口 (Iframe)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">访问协议</label>
+                  <select class="form-control" id="fieldProtocol">
+                    <option value="0">自动跟随 (HTTP/HTTPS)</option>
+                    <option value="1">强制 HTTP</option>
+                    <option value="2">强制 HTTPS</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-top: 6px;">
+                <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.84rem; color: var(--text-main);">
+                  <input type="checkbox" id="fieldAutoInstallUpk" style="width: 15px; height: 15px; accent-color: var(--accent);">
+                  <span>保存后自动安装为绿联原生应用（手机端 App 可见）</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- 右列：图标裁剪工坊 (极简无缝裁剪) -->
+            <div class="modal-col-studio studio-cropper-col">
+              <!-- 第 1 行：模式切换 (图片模式 / 文字图标) -->
+              <div class="studio-header-tabs">
+                <button type="button" class="studio-tab-btn active" id="tabModeImage" title="图片模式（本地上传、在线链接、抓取 Favicon）">
+                  <i class="fa fa-picture-o"></i> <span>图片模式</span>
+                </button>
+                <button type="button" class="studio-tab-btn" id="tabModeText" title="文字图标模式（自定义文字、换行显示、调节字号）">
+                  <i class="fa fa-font"></i> <span>文字图标</span>
+                </button>
+              </div>
+
+              <!-- 第 2 行：图片模式专用操作栏 -->
+              <div class="cropper-actions-row" id="imageModeActions">
+                <button type="button" class="btn btn-secondary btn-xs studio-action-btn" id="btnUploadLocal" title="上传本地图片或 SVG">
+                  <i class="fa fa-upload"></i> <span>本地上传</span>
+                </button>
+                <button type="button" class="btn btn-secondary btn-xs studio-action-btn" id="btnOnlineImage" title="粘贴或输入在线图片地址 (URL)">
+                  <i class="fa fa-link"></i> <span>网络地址</span>
+                </button>
+                <button type="button" class="btn btn-secondary btn-xs studio-action-btn" id="btnSniffFavicon" title="根据填写的端口或地址自动抓取网站高清图标">
+                  <i class="fa fa-globe"></i> <span>自动抓取</span>
+                </button>
+                <input type="file" id="localFileInput" accept="image/*" style="display: none;">
+              </div>
+
+              <!-- 在线图片地址输入栏 -->
+              <div class="cropper-sub-bar" id="onlineUrlBar" style="display: none;">
+                <input type="text" id="fieldOnlineImgUrl" class="form-control form-control-xs" placeholder="粘贴在线图片链接 (支持 http/https 或 data: 图标)">
+                <button type="button" class="btn btn-primary btn-xs" id="btnConfirmOnlineUrl">加载</button>
+              </div>
+
+              <!-- 文字图标控制面板 -->
+              <div class="studio-text-panel" id="textModePanel" style="display: none;">
+                <div class="text-input-row">
+                  <textarea id="fieldTextContent" class="form-control form-control-xs text-area-compact" rows="2" placeholder="输入文字（直接自动显示，按 Enter 换行显示）"></textarea>
+                </div>
+                <div class="text-options-row">
+                  <div class="text-size-control">
+                    <span class="text-opt-label">大小:</span>
+                    <input type="range" id="fieldTextSize" min="18" max="140" value="64" step="2" class="text-range-slider" title="滑动调节文字大小">
+                    <span class="text-size-badge" id="textSizeBadge">64px</span>
+                  </div>
+                  <div class="text-color-control">
+                    <span class="text-opt-label">字色:</span>
+                    <button type="button" class="font-color-dot active" data-color="#ffffff" style="background: #ffffff;" title="纯白文字"></button>
+                    <button type="button" class="font-color-dot" data-color="#0f172a" style="background: #0f172a;" title="深色文字"></button>
+                    <button type="button" class="font-color-dot" data-color="#fbbf24" style="background: #fbbf24;" title="金色文字"></button>
+                    <div class="font-color-custom-wrapper" title="自定义文字颜色">
+                      <input type="color" id="fieldFontColorCustom" value="#ffffff" class="font-color-picker">
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 带裁剪框的 Canvas -->
+              <div class="studio-canvas-wrapper" id="canvasContainer" title="按住拖动画布，滚轮/按钮缩放，双击重置">
+                <canvas id="studioCanvas" width="256" height="256" class="studio-crop-canvas"></canvas>
+                <!-- 白色四角裁切导向框 -->
+                <div class="studio-crop-frame" id="cropFrame">
+                  <div class="crop-corner top-left"></div>
+                  <div class="crop-corner top-right"></div>
+                  <div class="crop-corner bottom-left"></div>
+                  <div class="crop-corner bottom-right"></div>
+                </div>
+                <!-- 实时缩放倍率悬浮提示 -->
+                <div class="studio-zoom-badge" id="cropZoomBadge">100%</div>
+              </div>
+
+              <!-- 工具按钮控制行 (逆时针、顺时针、重置、缩小、放大) -->
+              <div class="studio-tool-row">
+                <button type="button" class="studio-tool-btn" id="btnRotateCCW" title="逆时针旋转 90°">
+                  <i class="fa fa-rotate-left"></i>
+                </button>
+                <button type="button" class="studio-tool-btn" id="btnRotateCW" title="顺时针旋转 90°">
+                  <i class="fa fa-rotate-right"></i>
+                </button>
+                <button type="button" class="studio-tool-btn" id="btnResetCrop" title="重置位置与缩放">
+                  <i class="fa fa-refresh"></i>
+                </button>
+                <button type="button" class="studio-tool-btn" id="btnZoomOut" title="缩小 (或鼠标滚轮)">
+                  <i class="fa fa-search-minus"></i>
+                </button>
+                <button type="button" class="studio-tool-btn" id="btnZoomIn" title="放大 (或鼠标滚轮)">
+                  <i class="fa fa-search-plus"></i>
+                </button>
+              </div>
+
+              <!-- 整齐两排圆点底色调色盘 -->
+              <div class="studio-palette-section">
+                <div class="studio-palette-dots" id="paletteDots">
+                  <!-- JS 动态注入两排标准圆点 -->
+                </div>
+              </div>
+
+              <!-- 操作按钮组 (取消与完成保存并排紧凑，无须向下滚动) -->
+              <div class="studio-action-row">
+                <button type="button" class="btn btn-secondary btn-sm" id="btnCancelEdit" style="flex: 1; padding: 0.42rem;">取消</button>
+                <button type="button" class="btn btn-primary btn-studio-done btn-sm" id="btnSaveIcon" style="flex: 1.8; margin-top: 0; padding: 0.42rem;">完成保存</button>
+              </div>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 安全清理原生快捷方式确认弹窗 -->
+  <div class="modal-overlay" id="restoreConfirmModal">
+    <div class="modal" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3 class="modal-title"><i class="fa fa-shield" style="color: var(--warning);"></i> 确认清理原生桌面快捷方式？</h3>
+        <button class="btn btn-secondary btn-icon" id="btnCloseRestoreModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.88rem; color: var(--text-main); line-height: 1.6; margin-bottom: 12px;">
+          此操作将移除所有由 UGDesk Lite 创建的绿联原生桌面快捷方式，不会修改系统原厂文件或你原有的应用与快捷方式。
+        </p>
+        <p style="font-size: 0.82rem; color: var(--text-muted); line-height: 1.5;">
+          你的图标配置数据仍将完好保存在本地，随时可点击「立即生效」重新同步。
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btnCancelRestore">取消</button>
+        <button type="button" class="btn btn-restore" id="btnConfirmRestore">
+          <i class="fa fa-history"></i> 确认一键清理
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 通用液态玻璃确认弹窗 -->
+  <div class="modal-overlay" id="ugConfirmModal">
+    <div class="modal" style="max-width: 400px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="ugConfirmTitle">确认操作</h3>
+        <button type="button" class="btn btn-secondary btn-icon" id="btnUgConfirmClose">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="ugConfirmMessage" style="font-size: 0.9rem; color: var(--text-main); line-height: 1.6; margin: 0;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btnUgConfirmCancel">取消</button>
+        <button type="button" class="btn btn-primary" id="btnUgConfirmOk">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 设置与管理密码模态框 -->
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal" style="max-width: 460px;">
+      <div class="modal-header">
+        <h3 class="modal-title"><i class="fa fa-cog" style="color: var(--accent);"></i> 套件设置与管理密码</h3>
+        <button class="btn btn-secondary btn-icon" id="btnCloseSettings">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="ugos-settings-box">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+            <span class="form-label" style="margin: 0;"><i class="fa fa-plug" style="color: var(--accent);"></i> 绿联应用中心联动（自动安装原生应用）</span>
+            <span class="ugos-status-pill" id="ugosConfigStatus">未配置</span>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">管理员账号</label>
+              <input type="text" class="form-control" id="ugosUsername" placeholder="如 ugreen">
+            </div>
+            <div class="form-group">
+              <label class="form-label">管理员密码</label>
+              <input type="password" class="form-control" id="ugosPassword" placeholder="输入密码（留空则保持不变）">
+            </div>
+          </div>
+          <div class="form-row" style="align-items: flex-end;">
+            <div class="form-group">
+              <label class="form-label">默认安装存储卷</label>
+              <select class="form-control" id="ugosInstallPath">
+                <option value="/volume1">/volume1（存储空间 1）</option>
+                <option value="/volume2">/volume2（存储空间 2）</option>
+                <option value="/volume3">/volume3（存储空间 3）</option>
+                <option value="/volume4">/volume4（存储空间 4）</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <button type="button" class="btn btn-primary btn-sm" id="btnSaveUgosConfig" style="width: 100%; height: 38px;">
+                <i class="fa fa-check-circle"></i> 保存并验证连接
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-divider"></div>
+
+        <form id="passwordForm" onsubmit="return false;">
+          <div class="form-group" id="oldPasswordGroup">
+            <label class="form-label">当前管理密码</label>
+            <input type="password" class="form-control" id="oldPassword" placeholder="首次使用可留空">
+          </div>
+          <div class="form-group">
+            <label class="form-label">新管理密码</label>
+            <input type="password" class="form-control" id="newPassword" required placeholder="输入新密码">
+          </div>
+          <div class="form-group">
+            <label class="form-label">确认新密码</label>
+            <input type="password" class="form-control" id="confirmPassword" required placeholder="再次输入新密码">
+          </div>
+        </form>
+
+        <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
+          <div class="form-label" style="margin-bottom: 6px;">系统与套件信息</div>
+          <div style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.8;">
+            <div>套件模式：UGDesk Lite v1.0.0（绿联 UGOS Pro 桌面图标工坊）</div>
+            <div>安全防护：备份原厂桌面 index.html，支持一键无痕还原</div>
+            <div>局域网 IP：<span id="settingsLanIp" style="color: var(--accent); font-family: monospace;">-</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btnCancelSettings">关闭</button>
+        <button type="button" class="btn btn-primary" id="btnSavePassword">
+          <i class="fa fa-save"></i> 更新密码
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 登录认证模态框 -->
+  <div class="modal-overlay" id="loginModal">
+    <div class="modal" style="max-width: 380px;">
+      <div class="modal-header">
+        <h3 class="modal-title"><i class="fa fa-lock" style="color: var(--accent);"></i> 管理员认证</h3>
+      </div>
+      <div class="modal-body">
+        <form id="loginForm" onsubmit="return false;">
+          <div class="form-group">
+            <label class="form-label">请输入管理密码</label>
+            <input type="password" class="form-control" id="loginPassword" autofocus required placeholder="输入管理密码">
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" id="btnSubmitLogin" style="width: 100%;">
+          登 录
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 消息容器 -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- 业务脚本 -->
+  <script src="app.js?v=1009"></script>
+</body>
+</html>

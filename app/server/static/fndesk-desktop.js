@@ -186,6 +186,11 @@
     return cachedLanIp;
   }
 
+  function escapeHtml(str) {
+    if (!str) return "";
+    return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
   // 打开在页内窗口中的 iframe
   let windowZIndex = 9999;
   function openIframeWindow(url, title, icon) {
@@ -200,20 +205,24 @@
     win.style.left = `${Math.max(40, (window.innerWidth - 900) / 2)}px`;
     win.style.top = `${Math.max(40, (window.innerHeight - 620) / 2)}px`;
 
+    const safeTitle = escapeHtml(title || "应用查看");
+    const safeIcon = escapeHtml(icon || "");
+    const safeUrl = escapeHtml(url || "");
+
     win.innerHTML = `
       <div class="fndesk-win-header">
         <div class="fndesk-win-title">
-          ${icon ? `<img src="${icon}" onerror="this.style.display='none'">` : ""}
-          <span>${title || "应用查看"}</span>
+          ${safeIcon ? `<img src="${safeIcon}" onerror="this.style.display='none'">` : ""}
+          <span>${safeTitle}</span>
         </div>
         <div class="fndesk-win-tools">
           <div class="fndesk-win-btn btn-refresh" title="刷新">↻</div>
-          <div class="fndesk-win-btn btn-min" title="最小化">−</div>
+          <div class="fndesk-win-btn btn-min" title="折叠/还原">−</div>
           <div class="fndesk-win-btn btn-close" title="关闭">✕</div>
         </div>
       </div>
       <div class="fndesk-win-body">
-        <iframe src="${url}"></iframe>
+        <iframe src="${safeUrl}"></iframe>
       </div>
       <div class="fndesk-win-resizer"></div>
     `;
@@ -246,12 +255,44 @@
       document.addEventListener("mouseup", onUp);
     });
 
+    // 右下角缩放窗口
+    const resizer = win.querySelector(".fndesk-win-resizer");
+    resizer.addEventListener("mousedown", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const rStartX = e.clientX;
+      const rStartY = e.clientY;
+      const origW = win.offsetWidth;
+      const origH = win.offsetHeight;
+      const onResize = ev => {
+        win.style.width = `${Math.max(360, origW + (ev.clientX - rStartX))}px`;
+        win.style.height = `${Math.max(240, origH + (ev.clientY - rStartY))}px`;
+      };
+      const onResizeUp = () => {
+        document.removeEventListener("mousemove", onResize);
+        document.removeEventListener("mouseup", onResizeUp);
+      };
+      document.addEventListener("mousemove", onResize);
+      document.addEventListener("mouseup", onResizeUp);
+    });
+
     win.querySelector(".btn-close").addEventListener("click", () => win.remove());
     win.querySelector(".btn-refresh").addEventListener("click", () => {
       const iframe = win.querySelector("iframe");
       if (iframe) iframe.src = iframe.src;
     });
-    win.querySelector(".btn-min").addEventListener("click", () => win.remove());
+    const bodyEl = win.querySelector(".fndesk-win-body");
+    let savedHeight = win.style.height;
+    win.querySelector(".btn-min").addEventListener("click", () => {
+      if (bodyEl.style.display === "none") {
+        bodyEl.style.display = "block";
+        win.style.height = savedHeight || "620px";
+      } else {
+        savedHeight = win.style.height;
+        bodyEl.style.display = "none";
+        win.style.height = "40px";
+      }
+    });
   }
 
   let cachedIcons = [];
@@ -464,18 +505,21 @@
       iconNode.className = "box-border flex h-[120px] w-[144px] cursor-pointer select-none flex-col items-center gap-[10px] rounded-xl pt-[22px] fndesk-custom-shortcut";
       iconNode.dataset.fndeskId = item.id;
 
+      const safeTitle = escapeHtml(item.fndata_Title);
+      const safeIconSrc = escapeHtml(iconSrc);
+
       iconNode.innerHTML = `
         <div class="inline-flex cursor-pointer flex-col items-center gap-[10px]" role="button" tabindex="0">
           <div class="relative flex size-[52px] shrink-0 flex-row items-center justify-center transition-all duration-150">
             <div class="absolute inset-0 overflow-hidden">
               <div class="box-border size-[80px] p-[15%] !h-[52px] !w-[52px] !p-0">
-                <img src="${iconSrc}" alt="${item.fndata_Title}" class="semi-image-img w-full h-full" style="border-radius: 22%; object-fit: contain;" onerror="this.src='${PATH_PREFIX}/cgi/ThirdParty/fndesk/index.cgi/favicon.ico'">
+                <img src="${safeIconSrc}" alt="${safeTitle}" class="semi-image-img w-full h-full" style="border-radius: 22%; object-fit: contain;" onerror="this.src='${PATH_PREFIX}/cgi/ThirdParty/fndesk/index.cgi/favicon.ico'">
               </div>
             </div>
           </div>
           <div class="flex min-h-base w-fit max-w-[128px] shrink-0 items-start justify-center">
             <div class="line-clamp-2 max-w-[128px] break-words shrink-0 text-center align-top text-[14px] font-bold leading-[18px] text-white" style="text-shadow: rgba(0, 0, 0, 0.4) 0px 1px 6px, rgba(0, 0, 0, 0.6) 0px 0px 4px;">
-              ${item.fndata_Title}
+              ${safeTitle}
             </div>
           </div>
         </div>
@@ -535,7 +579,7 @@
         attempts++;
         refreshNativeIcons(cachedIcons);
         if (mountShortcutIcons(cachedIcons) || attempts > 25) {
-          if (attempts > 25) clearInterval(timer);
+          clearInterval(timer);
         }
       }, 400);
       setInterval(() => {

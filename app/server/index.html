@@ -19,14 +19,20 @@
   </script>
 </head>
 <body>
+  <!-- 单色系液态玻璃弥散背景光晕 -->
+  <div class="mesh-bg" aria-hidden="true">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+    <div class="refraction-arc"></div>
+  </div>
 
   <!-- 顶部极简导航栏 -->
   <header class="navbar">
     <div class="brand">
-      <img src="static/icon.png" alt="Fndesk Logo" class="brand-logo" onerror="this.src='favicon.ico'">
       <div class="brand-title">
-        <span>Fndesk Lite</span>
-        <span class="badge-version">v2.5.1 Lite</span>
+        <span>图标工坊</span>
+        <span class="badge-version">v2.5.6</span>
       </div>
       <div class="desktop-status-badge" id="badgeDesktopStatus" title="飞牛桌面注入状态">
         <span class="status-dot"></span>
@@ -64,7 +70,7 @@
 
   <!-- 主体视图 -->
   <main class="main-container">
-    <!-- 指标卡片 -->
+    <!-- 3 栏核心指标卡片（与下方 3 列网格严格对齐） -->
     <section class="stats-grid">
       <div class="stat-card">
         <div class="stat-icon"><i class="fa fa-th-large"></i></div>
@@ -74,30 +80,17 @@
         </div>
       </div>
       <div class="stat-card">
-        <div class="stat-icon" style="background: rgba(16, 185, 129, 0.12); color: var(--success);">
-          <i class="fa fa-check-circle"></i>
-        </div>
+        <div class="stat-icon"><i class="fa fa-check-circle"></i></div>
         <div>
           <div class="stat-value" id="statNativeApps">0</div>
           <div class="stat-label">飞牛原生应用</div>
         </div>
       </div>
       <div class="stat-card">
-        <div class="stat-icon" style="background: rgba(168, 85, 247, 0.12); color: #c084fc;">
-          <i class="fa fa-link"></i>
-        </div>
+        <div class="stat-icon"><i class="fa fa-link"></i></div>
         <div>
           <div class="stat-value" id="statShortcuts">0</div>
           <div class="stat-label">桌面快捷方式</div>
-        </div>
-      </div>
-      <div class="stat-card" style="cursor: pointer;" id="cardDockerStat" title="点击查看运行中 Docker 容器">
-        <div class="stat-icon" style="background: rgba(56, 189, 248, 0.12); color: var(--accent);">
-          <i class="fa fa-cube"></i>
-        </div>
-        <div>
-          <div class="stat-value" id="statDockerContainers">-</div>
-          <div class="stat-label"><span class="pulse-dot"></span> 运行中 Docker</div>
         </div>
       </div>
     </section>
@@ -112,8 +105,8 @@
         </div>
         <div class="segmented-control" id="filterSegment">
           <button class="segmented-btn active" data-filter="all">全部图标</button>
-          <button class="segmented-btn" data-filter="native">飞牛原生应用</button>
-          <button class="segmented-btn" data-filter="shortcut">桌面快捷方式</button>
+          <button class="segmented-btn" data-filter="native">飞牛原生</button>
+          <button class="segmented-btn" data-filter="shortcut">快捷方式</button>
         </div>
       </section>
 
@@ -123,6 +116,16 @@
       </section>
     </div>
   </main>
+
+  <!-- 手机端底部悬浮液态玻璃操作栏 -->
+  <div class="mobile-fab-bar">
+    <button class="btn btn-apply" id="btnMobileApply">
+      <i class="fa fa-bolt"></i> <span>立即生效</span>
+    </button>
+    <button class="btn btn-primary" id="btnMobileAdd">
+      <i class="fa fa-plus"></i> <span>添加图标</span>
+    </button>
+  </div>
 
   <!-- 图标裁剪与应用配置一体化模态框 (极简紧凑一页展示) -->
   <div class="modal-overlay" id="editModal">
@@ -146,31 +149,25 @@
             <div class="modal-col-form">
               <div class="form-row">
                 <div class="form-group" style="flex: 1.2;">
-                  <label class="form-label">* 应用名称 / 图标标题</label>
+                  <label class="form-label">* 应用名称</label>
                   <input type="text" class="form-control" id="fieldTitle" required placeholder="如：Jellyfin、青龙、New-API">
                 </div>
                 <div class="form-group" style="flex: 1;">
-                  <label class="form-label"><i class="fa fa-docker" style="color: var(--accent);"></i> Docker 一键填入</label>
+                  <label class="form-label"><i class="fa fa-docker" style="color: var(--accent);"></i> Docker 导入</label>
                   <select class="form-control" id="dockerSelect">
-                    <option value="">-- 选择运行中的容器 --</option>
+                    <option value="">-- 选择容器 --</option>
                   </select>
                 </div>
               </div>
 
               <div class="form-row">
                 <div class="form-group">
-                  <label class="form-label">* 局域网端口或地址 (LAN / 自动域名)</label>
-                  <input type="text" class="form-control" id="fieldLan" placeholder="如 3000、7863/panel 或内网 URL">
-                  <div class="form-hint" style="color: var(--text-dim); font-size: 0.68rem; margin-top: 2px;">
-                    局域网与公网自动域名访问时使用，支持纯端口（3000）或端口加路径（7863/panel）
-                  </div>
+                  <label class="form-label">* 内网端口或地址</label>
+                  <input type="text" class="form-control" id="fieldLan" placeholder="如 3000、7863/panel">
                 </div>
                 <div class="form-group">
-                  <label class="form-label">公网外部地址 (WAN / 飞牛 ID 远程访问)</label>
-                  <input type="text" class="form-control" id="fieldWan" placeholder="如 https://your-domain.example.com/ 或公网端口">
-                  <div class="form-hint" style="color: var(--accent); font-size: 0.68rem; margin-top: 2px;">
-                    外网、飞牛 ID 远程穿透或手机 App 访问时优先使用此地址直连
-                  </div>
+                  <label class="form-label">公网地址 (WAN)</label>
+                  <input type="text" class="form-control" id="fieldWan" placeholder="如 https://nas.example.com">
                 </div>
               </div>
 
@@ -192,17 +189,20 @@
                 </div>
               </div>
 
-              <div class="switch-card" id="cardNativeSwitch" style="padding: 0.45rem 0.75rem; margin-top: 2px;">
+              <label class="switch-card" id="cardNativeSwitch" for="fieldGenerateNative">
                 <div class="switch-card-info">
                   <div class="switch-card-title">
-                    <i class="fa fa-cube"></i> 同步注册为飞牛原生应用 (Native App)
+                    <i class="fa fa-cube"></i> 注册为飞牛原生应用
                   </div>
                   <div class="switch-card-desc">
-                    生成系统独立套件，桌面、手机 App、FN Connect 同步显现，应用中心可随时卸载
+                    桌面、手机 App 与 FN Connect 同步显示，可随时卸载
                   </div>
                 </div>
-                <input type="checkbox" id="fieldGenerateNative" style="width: 16px; height: 16px; cursor: pointer; accent-color: var(--accent);">
-              </div>
+                <span class="toggle-switch">
+                  <input type="checkbox" id="fieldGenerateNative">
+                  <span class="toggle-slider"></span>
+                </span>
+              </label>
             </div>
 
             <!-- 右列：图标裁剪工坊 (极简无缝裁剪) -->
@@ -362,7 +362,7 @@
         <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
           <div class="form-label" style="margin-bottom: 6px;">系统与套件信息</div>
           <div style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.8;">
-            <div>套件模式：Fndesk Lite v2.5.1（飞牛原生应用 + 桌面快捷方式）</div>
+            <div>套件模式：Fndesk Lite v2.5.6（飞牛原生应用 + 桌面快捷方式）</div>
             <div>安全防护：备份出厂 index.html，支持一键无痕还原</div>
             <div>局域网 IP：<span id="settingsLanIp" style="color: var(--accent); font-family: monospace;">-</span></div>
           </div>
