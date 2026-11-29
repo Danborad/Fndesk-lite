@@ -1561,6 +1561,41 @@ func findExecutable(candidates ...string) string {
 	return ""
 }
 
+func resolveStubTarget(item map[string]any) (string, string) {
+	rawLan := strings.TrimSpace(strVal(item, "fndata_Lan"))
+	rawWan := strings.TrimSpace(strVal(item, "fndata_Wan"))
+	raw := rawLan
+	if raw == "" {
+		raw = rawWan
+	}
+	if raw == "" {
+		return "", ""
+	}
+	protoMode := intVal(item, "fndata_Protocol", 0)
+	proto := "http"
+	if protoMode == 2 {
+		proto = "https"
+	}
+	if port, urlPath, ok := parseLanTarget(raw); ok {
+		return fmt.Sprintf("%s://127.0.0.1:%s", proto, port), urlPath
+	}
+	if !strings.HasPrefix(strings.ToLower(raw), "http://") && !strings.HasPrefix(strings.ToLower(raw), "https://") {
+		raw = proto + "://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "", ""
+	}
+	initPath := u.Path
+	if initPath == "/" {
+		initPath = ""
+	}
+	if u.RawQuery != "" {
+		initPath += "?" + u.RawQuery
+	}
+	return u.Scheme + "://" + u.Host, initPath
+}
+
 func buildIconUpkBytes(target map[string]any, id int) (string, string, string, []byte, error) {
 	ugcliPath := findExecutable(
 		filepath.Join(installDir, "bin", "ugcli"),
@@ -1626,56 +1661,18 @@ func buildIconUpkBytes(target map[string]any, id int) (string, string, string, [
 	}
 
 	title := strVal(target, "fndata_Title")
-	itemJSON, _ := json.Marshal(target)
-	lanIP := getLanIp()
-	indexHTML := fmt.Sprintf(`<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>%s</title>
-  <style>
-    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f5f6f8;color:#1d2129}
-    .card{padding:24px 28px;border-radius:14px;background:#fff;box-shadow:0 8px 28px rgba(0,0,0,.08);text-align:center;max-width:360px}
-    .title{font-size:16px;font-weight:600;margin-bottom:8px}
-    .desc{font-size:13px;color:#4e5969;margin-bottom:14px}
-    .btn{display:inline-block;padding:8px 18px;border-radius:8px;background:#165dff;color:#fff;text-decoration:none;font-size:13px}
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div class="title" id="t">%s</div>
-    <div class="desc" id="d">正在连接服务...</div>
-    <a class="btn" id="btn" href="#" style="display:none">立即打开</a>
-  </div>
-  <script>
-  (function(){
-    var item = %s;
-    var lanIp = %q;
-    var h = window.location.hostname || lanIp;
-    var isLan = !h || h === "localhost" || h === "127.0.0.1" || h === lanIp || /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(h) || /\.(local|lan|home\.arpa)$/i.test(h);
-    var rawLan = String(item.fndata_Lan || "").trim();
-    var rawWan = String(item.fndata_Wan || "").trim();
-    var target = isLan ? (rawLan || rawWan) : (rawWan || rawLan);
-    if (!target) {
-      document.getElementById("d").textContent = "未配置访问地址，请在 UGDesk Lite 中完善配置";
-      return;
-    }
-    var up = Number(item.fndata_Protocol);
-    var proto = up === 2 ? "https" : (up === 1 ? "http" : (window.location.protocol === "https:" ? "https" : "http"));
-    var clean = target.replace(/^:/, "");
-    var m = clean.match(/^(\d+)(\/.*)?$/);
-    var host = (isLan && (!h || h === "localhost" || h === "127.0.0.1") && lanIp) ? lanIp : h;
-    var finalUrl = m ? (proto + "://" + host + ":" + m[1] + (m[2] || "")) : (/^https?:\/\//i.test(clean) ? clean : (proto + "://" + clean));
-    var btn = document.getElementById("btn");
-    btn.href = finalUrl;
-    btn.style.display = "inline-block";
-    window.location.replace(finalUrl);
-  })();
-  </script>
-</body>
-</html>`, title, title, string(itemJSON), lanIP)
-	if err := os.WriteFile(filepath.Join(commonWWW, "index.html"), []byte(indexHTML), 0644); err != nil {
+	targetBase, initialPath := resolveStubTarget(target)
+	targetBytes, _ := json.Marshal(map[string]string{
+		"title":       title,
+		"target":      targetBase,
+		"initialPath": initialPath,
+	})
+	if err := os.WriteFile(filepath.Join(commonDir, "target.json"), targetBytes, 0644); err != nil {
+		return "", "", "", nil, fmt.Errorf("写入目标配置失败: %v", err)
+	}
+
+	placeholderHTML := fmt.Sprintf(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>%s</title></head><body></body></html>`, title)
+	if err := os.WriteFile(filepath.Join(commonWWW, "index.html"), []byte(placeholderHTML), 0644); err != nil {
 		return "", "", "", nil, fmt.Errorf("写入入口页失败: %v", err)
 	}
 
@@ -1697,7 +1694,10 @@ dynamic_port:
     inject:
       - type: env
         name: PORT
+proxy_path: "/"
 open_type: inner
+permissions:
+  - NETWORK.ACCESS_INTERNET
 tag_types:
   - utility
 depend_fw_version: "1.18.0.0000"
@@ -1944,6 +1944,7 @@ func main() {
 	})
 
 	addr := "0.0.0.0:" + port
+	go patchAllManagedNginxProxies()
 	log.Printf("[UGDesk Lite] Go 原生服务已启动: %s (data=%s, www=%s)\n", addr, dataDir, wwwDir)
 	log.Fatal(http.ListenAndServe(addr, mux))
 }

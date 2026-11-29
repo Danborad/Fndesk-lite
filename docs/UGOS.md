@@ -11,7 +11,7 @@
   - 配有专属黑金高定 `UG` 图标与 Liquid Glass 浅/深双模液态玻璃界面。
 - **一键自动安装 / 卸载极简原生 `.upk`（PC 桌面 + 手机端 App 全端显示）**
   - **突破手机端限制**：绿联手机端 App「全部应用 → 三方应用」仅展示通过 `.upk` 注册的应用。`UGDesk Lite` 支持在「设置」中绑定一次绿联管理员账号密码与默认存储卷，即可直接通过绿联官方应用中心通道 **一键打包并自动安装** 任意应用！
-  - **超轻量极简壳**：每个生成的原生应用仅 ~600KB，包含极简休眠守护壳（`ugdesk-stub`，0% CPU、约 600KB 内存、不占端口）+ 智能内外网跳转页，点击由绿联原生应用窗口打开；删除图标时同步自动卸载，也可手动导出 `.upk` 文件。
+  - **超轻量全协议反代壳**：每个生成的原生应用仅 ~2MB，内置基于 Go 标准库的全协议反向代理（`ugdesk-stub`，支持 HTTP/HTTPS/WebSocket、自动剥离 `X-Frame-Options` 与 `SameSite=Strict`、改写 `Origin`/`Referer`），并自动修正该应用专属的 Nginx 代理规则；**无论是局域网还是 5G/外网 UGLink 穿透均可直接打开服务**，无需暴露额外端口；删除图标时同步自动卸载，也可手动导出 `.upk` 文件。
 - **Docker 容器深度嗅探（支持 `host` 模式与多端口 Compose）**
   - Go 原生直连 `/run/docker.sock`，自动识别桥接容器、多端口 Compose 项目（提供快捷端口切换芯片）以及 `host` 网络模式容器（如 `Moviepilot`、`qBittorrent`、`Transmission`、`CloudDrive2`、`Lucky`、`Emby`、`Jellyfin` 等）。
 - **绿联原生 `.accessctrl` 桌面快捷方式联动（零侵入）**
@@ -24,14 +24,14 @@
 ### 1. 下载安装 `.upk`
 
 从 [GitHub Releases](https://github.com/Danborad/Fndesk-lite/releases/latest) 下载对应架构安装包：
-- **x86_64 机型**（如 DXP4800 / DXP6800 等）：`ugdesk_1.0.0.0010_amd64.upk`（内置 `ugcli` 打包器，支持一键生成与自动安装原生 `.upk`）
-- **ARM64 机型**：`ugdesk_1.0.0.0010_arm64.upk`
+- **x86_64 机型**（如 DXP4800 / DXP6800 等）：`ugdesk_1.0.0.0012_amd64.upk`（内置 `ugcli` 打包器，支持一键生成与自动安装原生 `.upk`）
+- **ARM64 机型**：`ugdesk_1.0.0.0012_arm64.upk`
 
 在绿联桌面打开 **应用中心 → 手动安装** 上传 `.upk` 并启用即可。
 
-### 2. 开启 Docker 读取与原生桌面联动（推荐，一次性配置）
+### 2. 开启 Docker 读取、原生桌面联动与自动反代修正（推荐，一次性配置）
 
-由于绿联 `.upk` 默认运行在只读沙盒中且无 `/run/docker.sock` 与桌面配置目录权限，如需使用 **Docker 容器一键导入** 与 **原生 `.accessctrl` 桌面快捷方式同步**，可通过 SSH 在绿联 NAS 上添加如下 systemd drop-in（不影响绿联原厂文件，重装可保留）：
+由于绿联 `.upk` 默认运行在只读沙盒中且无 `/run/docker.sock`、桌面配置目录及 Nginx 规则目录权限，如需使用 **Docker 容器一键导入**、**原生 `.accessctrl` 桌面快捷方式同步** 以及 **自动修正 `com.ugdesk.app.*` 专属 Nginx 反代规则（支持局域网与 UGLink 远程穿透）**，可通过 SSH 在绿联 NAS 上添加如下 systemd drop-in（不影响绿联原厂文件，重装可保留）：
 
 ```bash
 sudo mkdir -p /etc/systemd/system/com.danborad.ugdesk.service.d
@@ -43,6 +43,8 @@ SupplementaryGroups=docker
 BindPaths=-/run/docker.sock
 BindPaths=-/ugreen/.config/.nas
 BindPaths=-/ugreen/static/shortcut
+BindPaths=-/etc/nginx/server.d
+BindPaths=-/run/nginx.pid
 EOF
 sudo systemctl daemon-reload
 sudo systemctl restart com.danborad.ugdesk
@@ -62,7 +64,7 @@ sudo systemctl restart com.danborad.ugdesk
 
 ```bash
 cd ugdesk
-UPK_BUILD_NUM=10 ./build-upk.sh
+UPK_BUILD_NUM=12 ./build-upk.sh
 ```
 
 脚本会自动下载绿联官方 `ugcli`（缓存至 `/tmp/ugcli-cache/ugcli`）、交叉编译 `ugdesk` 与 `ugdesk-stub`（`amd64` & `arm64`），并输出标准 `.upk` 安装包至 `ugdesk/build_dir/pkgs/upk/`。

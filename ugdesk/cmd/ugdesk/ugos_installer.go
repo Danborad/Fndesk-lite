@@ -13,13 +13,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -485,10 +488,20 @@ func handleInstallIconUpk(w http.ResponseWriter, r *http.Request) {
 	_ = writeIcons(icons)
 	_, _ = syncNativeShortcuts()
 
+	patched, patchErr := patchAppNginxProxy(appID)
+	msg := "已自动安装为绿联原生应用！PC 桌面与手机端 App「三方应用」均已生效（支持局域网与 UGLink 远程直连）。"
+	if patchErr != nil {
+		log.Printf("[UGDesk Lite] 修正应用 %s Nginx 反代配置失败: %v\n", appID, patchErr)
+		msg = fmt.Sprintf("已自动安装为绿联原生应用，但自动修正 Nginx 反代配置失败（%v），请确认已完成宿主机 systemd drop-in 挂载。", patchErr)
+	} else if patched {
+		log.Printf("[UGDesk Lite] 已自动修正应用 %s 的 Nginx 全协议反代规则并热重载\n", appID)
+	}
+
 	sendJSON(w, 200, map[string]any{
 		"success":     true,
 		"nativeAppId": appID,
-		"message":     "已自动安装为绿联原生应用！PC 桌面与手机端 App「三方应用」均已生效。",
+		"nginxPatched": patched,
+		"message":     msg,
 	})
 }
 
@@ -525,4 +538,145 @@ func handleUninstallIconUpk(w http.ResponseWriter, r *http.Request) {
 	_ = writeIcons(icons)
 	_, _ = syncNativeShortcuts()
 	sendJSON(w, 200, map[string]any{"success": true, "message": "已卸载原生应用并恢复为快捷方式"})
+}
+
+const (
+	managedAppPrefix = "com.ugdesk.app."
+	nginxServerDir   = "/etc/nginx/server.d"
+)
+
+var (
+	reRootRedirectLoc = regexp.MustCompile(`(?s)\n?[ \t]*location\s+\^/\$\s*\{[^{}]*\}[ \t]*\n?`)
+	reSecurityInclude = regexp.MustCompile(`(?m)^[ \t]*include[ \t]+/etc/nginx/ugreen_security\.conf;[ \t]*\r?\n?`)
+	reDoubleSlashLoc  = regexp.MustCompile(`(?m)^([ \t]*)location\s+~\s+\^//\s*\{`)
+	reInterceptOn     = regexp.MustCompile(`(?m)^([ \t]*)proxy_intercept_errors\s+on;`)
+)
+
+func patchNginxConfContent(src string) (string, bool) {
+	if !strings.Contains(src, "proxy_pass http://unix:///var/ugreen/gateway_app_proxy.sock;") {
+		return src, false
+	}
+	dst := reRootRedirectLoc.ReplaceAllString(src, "\n")
+	dst = reSecurityInclude.ReplaceAllString(dst, "")
+	dst = reDoubleSlashLoc.ReplaceAllString(dst, "${1}location / {")
+	dst = reInterceptOn.ReplaceAllString(dst, "${1}proxy_intercept_errors off;")
+	if !strings.Contains(dst, "client_max_body_size 0;") {
+		reLocSlash := regexp.MustCompile(`(?m)^([ \t]*)location / \{`)
+		dst = reLocSlash.ReplaceAllString(dst, "${1}location / {\n${1}    client_max_body_size 0;")
+	}
+	openBraces := strings.Count(dst, "{")
+	closeBraces := strings.Count(dst, "}")
+	if openBraces == 0 || openBraces != closeBraces {
+		return src, false
+	}
+	if dst == src {
+		return src, false
+	}
+	return dst, true
+}
+
+func reloadHostNginx() error {
+	var lastErr error
+	for _, pidFile := range []string{"/run/nginx.pid", "/var/run/nginx.pid"} {
+		raw, err := os.ReadFile(pidFile)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+		if err != nil || pid <= 1 {
+			lastErr = fmt.Errorf("无效的 nginx PID (%s): %q", pidFile, strings.TrimSpace(string(raw)))
+			continue
+		}
+		if err := syscall.Kill(pid, syscall.SIGHUP); err != nil {
+			return fmt.Errorf("向 nginx (pid=%d) 发送 SIGHUP 失败: %v", pid, err)
+		}
+		return nil
+	}
+	if lastErr == nil {
+		lastErr = errors.New("未找到 nginx.pid")
+	}
+	return lastErr
+}
+
+func writeNginxConfAtomic(confPath string, content []byte) error {
+	tmpFile, err := os.CreateTemp(filepath.Dir(confPath), ".ugdesk-nginx-*.tmp")
+	if err == nil {
+		tmpPath := tmpFile.Name()
+		_, wErr := tmpFile.Write(content)
+		cErr := tmpFile.Chmod(0644)
+		clErr := tmpFile.Close()
+		if wErr == nil && cErr == nil && clErr == nil {
+			if rErr := os.Rename(tmpPath, confPath); rErr == nil {
+				return nil
+			}
+		}
+		_ = os.Remove(tmpPath)
+	}
+	return os.WriteFile(confPath, content, 0644)
+}
+
+func patchAppNginxProxy(appID string) (bool, error) {
+	if !strings.HasPrefix(appID, managedAppPrefix) || strings.Contains(appID, "/") || strings.Contains(appID, "..") {
+		return false, fmt.Errorf("非法的托管应用 ID: %s", appID)
+	}
+	confPath := filepath.Join(nginxServerDir, appID+".conf")
+	var raw []byte
+	var readErr error
+	for i := 0; i < 10; i++ {
+		raw, readErr = os.ReadFile(confPath)
+		if readErr == nil {
+			break
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	if readErr != nil {
+		return false, fmt.Errorf("读取 %s 失败: %v", confPath, readErr)
+	}
+	patched, changed := patchNginxConfContent(string(raw))
+	if !changed {
+		return false, nil
+	}
+	if err := writeNginxConfAtomic(confPath, []byte(patched)); err != nil {
+		return false, fmt.Errorf("写入 %s 失败: %v", confPath, err)
+	}
+	if err := reloadHostNginx(); err != nil {
+		return true, err
+	}
+	return true, nil
+}
+
+func patchAllManagedNginxProxies() {
+	entries, err := os.ReadDir(nginxServerDir)
+	if err != nil {
+		return
+	}
+	changedCount := 0
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasPrefix(name, managedAppPrefix) || !strings.HasSuffix(name, ".conf") {
+			continue
+		}
+		confPath := filepath.Join(nginxServerDir, name)
+		raw, err := os.ReadFile(confPath)
+		if err != nil {
+			continue
+		}
+		patched, changed := patchNginxConfContent(string(raw))
+		if !changed {
+			continue
+		}
+		if err := writeNginxConfAtomic(confPath, []byte(patched)); err != nil {
+			log.Printf("[UGDesk Lite] 自愈更新 %s 失败: %v\n", confPath, err)
+			continue
+		}
+		changedCount++
+	}
+	if changedCount > 0 {
+		if err := reloadHostNginx(); err != nil {
+			log.Printf("[UGDesk Lite] 自愈重载 nginx 失败: %v\n", err)
+		} else {
+			log.Printf("[UGDesk Lite] 启动自愈已修正 %d 个原生应用的 Nginx 反代配置并热重载\n", changedCount)
+		}
+	}
 }
