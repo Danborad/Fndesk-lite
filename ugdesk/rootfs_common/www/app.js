@@ -543,7 +543,7 @@ function setCropperMode(mode, doRender = true) {
   } else {
     if (tabImg) tabImg.classList.add("active");
     if (tabTxt) tabTxt.classList.remove("active");
-    if (actionsImg) actionsImg.style.display = "flex";
+    if (actionsImg) actionsImg.style.display = "";
     if (panelTxt) panelTxt.style.display = "none";
   }
 
@@ -1167,7 +1167,7 @@ function openAddIconModal() {
   if (stationBar) stationBar.style.display = "none";
 
   const autoUpkEl = document.getElementById("fieldAutoInstallUpk");
-  if (autoUpkEl) autoUpkEl.checked = false;
+  if (autoUpkEl) autoUpkEl.checked = true;
 
   const sel = document.getElementById("dockerSelect");
   if (sel) sel.value = "";
@@ -1229,9 +1229,9 @@ function editIcon(id) {
     d.classList.toggle("active", d.dataset.color === state.cropper.fontColor);
   });
 
-  // 自动匹配已选择的 Docker 容器
+  // 回显当前是否已安装绿联原生应用
   const autoUpkEl = document.getElementById("fieldAutoInstallUpk");
-  if (autoUpkEl) autoUpkEl.checked = false;
+  if (autoUpkEl) autoUpkEl.checked = Boolean(item.nativeInstalled);
 
   const sel = document.getElementById("dockerSelect");
   if (sel) {
@@ -1335,7 +1335,7 @@ async function handleSniffFavicon() {
     showToast(err.message || "未能抓取到图标，可在「图标库」搜索", "error");
   } finally {
     btn.disabled = false;
-    btn.innerHTML = `<i class="fa fa-magic"></i> <span>抓取</span>`;
+    btn.innerHTML = `<i class="fa fa-magic"></i> <span>自动抓取</span>`;
   }
 }
 

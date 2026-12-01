@@ -1344,7 +1344,18 @@ body.theme-light .docker-port-chip.active {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 0.65rem;
+  gap: 0.6rem;
+  min-width: 0;
+  overflow: hidden;
+}
+.studio-workbench-col .cropper-actions-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+.studio-workbench-col .studio-action-btn {
+  width: 100%;
   min-width: 0;
 }
 .workbench-form-col {
