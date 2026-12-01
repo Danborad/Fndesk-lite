@@ -20,9 +20,10 @@ else
 fi
 
 echo "==> 交叉编译零依赖 Go 原生二进制 (amd64 & arm64)..."
+BUILD_NUM_VAL="${UPK_BUILD_NUM:-3}"
 mkdir -p "${ROOT_DIR}/rootfs_amd64/bin" "${ROOT_DIR}/rootfs_arm64/bin"
-(cd "${ROOT_DIR}" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o "${ROOT_DIR}/rootfs_amd64/bin/ugdesk" ./cmd/ugdesk)
-(cd "${ROOT_DIR}" && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o "${ROOT_DIR}/rootfs_arm64/bin/ugdesk" ./cmd/ugdesk)
+(cd "${ROOT_DIR}" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w -X main.appBuild=${BUILD_NUM_VAL}" -o "${ROOT_DIR}/rootfs_amd64/bin/ugdesk" ./cmd/ugdesk)
+(cd "${ROOT_DIR}" && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w -X main.appBuild=${BUILD_NUM_VAL}" -o "${ROOT_DIR}/rootfs_arm64/bin/ugdesk" ./cmd/ugdesk)
 (cd "${ROOT_DIR}" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o "${ROOT_DIR}/rootfs_amd64/bin/ugdesk-stub" ./cmd/ugdesk-stub)
 (cd "${ROOT_DIR}" && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o "${ROOT_DIR}/rootfs_arm64/bin/ugdesk-stub" ./cmd/ugdesk-stub)
 cp -f "${UGCLI}" "${ROOT_DIR}/rootfs_amd64/bin/ugcli"

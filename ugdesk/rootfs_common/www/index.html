@@ -6,7 +6,7 @@
   <title>UGDesk Lite - 绿联桌面图标工坊</title>
   <link rel="icon" href="favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="fonts/font-awesome.min.css">
-  <link rel="stylesheet" href="style.css?v=1019">
+  <link rel="stylesheet" href="style.css?v=1020">
   <script>
     // 尽早应用已保存的主题（未手动设置时跟随系统浅/深色），避免刷新时闪白/闪黑
     (function () {
@@ -434,11 +434,26 @@
         </form>
 
         <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
-          <div class="form-label" style="margin-bottom: 6px;">系统与套件信息</div>
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+            <span class="form-label" style="margin: 0;">系统与套件信息</span>
+            <button type="button" class="btn btn-secondary btn-xs" id="btnCheckUpdate">
+              <i class="fa fa-cloud-download"></i> 检查更新
+            </button>
+          </div>
           <div style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.8;">
-            <div>套件模式：UGDesk Lite v1.0.0（绿联 UGOS Pro 桌面图标工坊）</div>
-            <div>安全防护：备份原厂桌面 index.html，支持一键无痕还原</div>
+            <div>当前版本：<span id="settingsAppVersion" style="color: var(--text-main); font-family: monospace;">v1.0.0</span></div>
             <div>局域网 IP：<span id="settingsLanIp" style="color: var(--accent); font-family: monospace;">-</span></div>
+          </div>
+          <div id="selfUpdateBox" style="display: none; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.25);">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+              <div style="font-size: 0.78rem; color: var(--text-main);">
+                <div style="font-weight: 600;" id="selfUpdateTitle">发现新版本</div>
+                <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;" id="selfUpdateDesc">-</div>
+              </div>
+              <button type="button" class="btn btn-primary btn-xs" id="btnApplySelfUpdate" style="flex-shrink: 0;">
+                <i class="fa fa-arrow-circle-up"></i> 立即更新
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -477,6 +492,6 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- 业务脚本 -->
-  <script src="app.js?v=1019"></script>
+  <script src="app.js?v=1020"></script>
 </body>
 </html>

@@ -1859,7 +1859,8 @@ func main() {
 		switch {
 		case p == "/api/status" && r.Method == http.MethodGet:
 			sendJSON(w, 200, map[string]any{
-				"success": true, "ready": true, "version": "1.0.0",
+				"success": true, "ready": true,
+				"version": currentFullVersion(), "build": normalizedAppBuild(),
 				"platform": "ugos-pro", "arch": runtime.GOARCH, "canPackUpk": hasUgcli(),
 				"hasPassword": hasPassword(),
 				"appName": "com.danborad.ugdesk", "lanIp": getLanIp(),
@@ -1945,6 +1946,10 @@ func main() {
 			handleUgosConfigPost(w, r)
 		case p == "/api/ugos-config/test" && r.Method == http.MethodPost:
 			handleUgosConfigTest(w, r)
+		case p == "/api/self-update/check" && r.Method == http.MethodGet:
+			handleSelfUpdateCheck(w, r)
+		case p == "/api/self-update/apply" && r.Method == http.MethodPost:
+			handleSelfUpdateApply(w, r)
 		case strings.HasPrefix(p, "/api/icons/") && strings.HasSuffix(p, "/export-upk") && r.Method == http.MethodGet:
 			handleExportUpk(w, r)
 		case strings.HasPrefix(p, "/api/icons/") && strings.HasSuffix(p, "/install-upk") && r.Method == http.MethodPost:

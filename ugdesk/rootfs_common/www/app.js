@@ -87,6 +87,10 @@ async function ensureLanIp() {
     if (res) {
       state.canPackUpk = res.canPackUpk !== false;
       state.arch = res.arch || "";
+      const verEl = document.getElementById("settingsAppVersion");
+      if (verEl && res.version) {
+        verEl.textContent = `v${res.version}` + (res.arch ? ` (${res.arch})` : "");
+      }
       if (!state.canPackUpk && state.icons.length > 0) renderIcons();
     }
     if (res && res.lanIp && !isLoopbackHost(res.lanIp)) {
@@ -1649,6 +1653,74 @@ document.addEventListener("DOMContentLoaded", () => {
   if (btnSaveUgosConfig) btnSaveUgosConfig.onclick = saveUgosConfig;
   document.getElementById("btnCloseSettings").onclick = () => closeModal("settingsModal");
   document.getElementById("btnCancelSettings").onclick = () => closeModal("settingsModal");
+
+  // 检查更新与一键在线自升级
+  let pendingUpdateInfo = null;
+  const btnCheckUpdate = document.getElementById("btnCheckUpdate");
+  const selfUpdateBox = document.getElementById("selfUpdateBox");
+  const btnApplySelfUpdate = document.getElementById("btnApplySelfUpdate");
+
+  if (btnCheckUpdate) {
+    btnCheckUpdate.onclick = async () => {
+      btnCheckUpdate.disabled = true;
+      btnCheckUpdate.innerHTML = `<i class="fa fa-spinner fa-spin"></i> 检查中...`;
+      try {
+        const res = await fetchApi("/self-update/check");
+        pendingUpdateInfo = res;
+        if (res.hasUpdate) {
+          const mb = res.assetSize ? (res.assetSize / 1024 / 1024).toFixed(1) + " MB" : "";
+          document.getElementById("selfUpdateTitle").textContent = `发现新版本 v${res.latestVersion}`;
+          document.getElementById("selfUpdateDesc").textContent = `${res.assetName || ""}${mb ? " · " + mb : ""}`;
+          if (selfUpdateBox) selfUpdateBox.style.display = "block";
+          showToast(`发现新版本 v${res.latestVersion}`, "info");
+        } else {
+          if (selfUpdateBox) selfUpdateBox.style.display = "none";
+          showToast(`当前已是最新版本 (v${res.currentVersion})`, "success");
+        }
+      } catch (err) {
+        showToast(err.message || "检查更新失败", "error");
+      } finally {
+        btnCheckUpdate.disabled = false;
+        btnCheckUpdate.innerHTML = `<i class="fa fa-cloud-download"></i> 检查更新`;
+      }
+    };
+  }
+
+  if (btnApplySelfUpdate) {
+    btnApplySelfUpdate.onclick = async () => {
+      if (!pendingUpdateInfo || !pendingUpdateInfo.hasUpdate) return;
+      btnApplySelfUpdate.disabled = true;
+      btnApplySelfUpdate.innerHTML = `<i class="fa fa-spinner fa-spin"></i> 更新中...`;
+      showToast("正在下载并覆盖安装新版本，请勿关闭页面...", "info");
+      try {
+        const res = await fetchApi("/self-update/apply", {
+          method: "POST",
+          body: JSON.stringify({
+            assetUrl: pendingUpdateInfo.assetUrl,
+            assetName: pendingUpdateInfo.assetName,
+            latestVersion: pendingUpdateInfo.latestVersion
+          })
+        });
+        showToast(res.message || "新版本已下发安装，等待服务重启...", "success");
+        for (let i = 0; i < 25; i++) {
+          await new Promise(r => setTimeout(r, 1200));
+          try {
+            const st = await fetchApi("/status");
+            if (st && st.ready && st.version === pendingUpdateInfo.latestVersion) {
+              showToast(`已成功更新到 v${st.version}，即将刷新页面`, "success");
+              setTimeout(() => location.reload(), 800);
+              return;
+            }
+          } catch (_) {}
+        }
+        location.reload();
+      } catch (err) {
+        showToast(err.message || "自动更新失败", "error");
+        btnApplySelfUpdate.disabled = false;
+        btnApplySelfUpdate.innerHTML = `<i class="fa fa-arrow-circle-up"></i> 立即更新`;
+      }
+    };
+  }
 
   // 登录认证与管理密码保存
   async function submitLogin() {
