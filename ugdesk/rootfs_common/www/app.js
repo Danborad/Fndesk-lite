@@ -1071,7 +1071,11 @@ async function saveUgosConfig() {
     const pwdEl = document.getElementById("ugosPassword");
     if (pwdEl) pwdEl.value = "";
     showToast(res.message || "绿联应用中心联动配置成功！", "success");
-    await loadUgosConfig();
+    if (res.restarting) {
+      await waitForServiceReadyAndRefresh();
+    } else {
+      await loadUgosConfig();
+    }
   } catch (err) {
     showToast("验证失败: " + err.message, "error");
   } finally {
@@ -1079,6 +1083,20 @@ async function saveUgosConfig() {
       btn.disabled = false;
       btn.innerHTML = `<i class="fa fa-check-circle"></i> 保存并验证连接`;
     }
+  }
+}
+
+async function waitForServiceReadyAndRefresh() {
+  for (let i = 0; i < 16; i++) {
+    await new Promise((r) => setTimeout(r, 800));
+    try {
+      const st = await fetchApi("/status");
+      if (st && st.ready) {
+        await Promise.all([loadUgosConfig(), loadDesktopStatus(), loadDockerContainers(), loadIcons()]);
+        showToast("权限已就绪，Docker 与原生功能已全部解锁！", "success");
+        return;
+      }
+    } catch (_) {}
   }
 }
 
@@ -1495,7 +1513,7 @@ function updateStats() {
 // ==================== 浅色 / 深色主题切换 ====================
 const THEME_KEY = "fndesk_theme";
 
-function applyTheme(theme) {
+function applyTheme(theme, persist = true) {
   const isLight = theme === "light";
   document.body.classList.toggle("theme-light", isLight);
   document.documentElement.classList.remove("theme-light-pre");
@@ -1507,17 +1525,32 @@ function applyTheme(theme) {
   if (label) label.textContent = isLight ? "深色" : "浅色";
   if (btn) btn.title = isLight ? "当前浅色模式，点击切换为深色" : "当前深色模式，点击切换为浅色";
 
-  try { localStorage.setItem(THEME_KEY, isLight ? "light" : "dark"); } catch (_) {}
+  if (persist) {
+    try { localStorage.setItem(THEME_KEY, isLight ? "light" : "dark"); } catch (_) {}
+  }
 }
 
 function toggleTheme() {
-  applyTheme(document.body.classList.contains("theme-light") ? "dark" : "light");
+  applyTheme(document.body.classList.contains("theme-light") ? "dark" : "light", true);
+}
+
+function getSystemTheme() {
+  return (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
 }
 
 function initTheme() {
-  let saved = "dark";
-  try { saved = localStorage.getItem(THEME_KEY) || "dark"; } catch (_) {}
-  applyTheme(saved);
+  let saved = "";
+  try { saved = localStorage.getItem(THEME_KEY) || ""; } catch (_) {}
+  applyTheme(saved || getSystemTheme(), false);
+  if (window.matchMedia) {
+    try {
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
+        let manual = "";
+        try { manual = localStorage.getItem(THEME_KEY) || ""; } catch (_) {}
+        if (!manual) applyTheme(e.matches ? "dark" : "light", false);
+      });
+    } catch (_) {}
+  }
 }
 
 // ==================== 待生效状态提示 ====================

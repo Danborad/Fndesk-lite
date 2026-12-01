@@ -24,14 +24,19 @@
 ### 1. 下载安装 `.upk`
 
 从 [GitHub Releases](https://github.com/Danborad/Fndesk-lite/releases/latest) 下载对应架构安装包：
-- **x86_64 机型**（如 DXP4800 / DXP6800 等）：`ugdesk_1.0.0.0013_amd64.upk`（内置 `ugcli` 打包器，支持一键生成与自动安装原生 `.upk`）
-- **ARM64 机型**：`ugdesk_1.0.0.0013_arm64.upk`
+- **x86_64 机型**（如 DXP4800 / DXP6800 等）：`ugdesk_1.0.0.0014_amd64.upk`（内置 `ugcli` 打包器，支持一键生成与自动安装原生 `.upk`）
+- **ARM64 机型**：`ugdesk_1.0.0.0014_arm64.upk`
 
 在绿联桌面打开 **应用中心 → 手动安装** 上传 `.upk` 并启用即可。
 
-### 2. 开启 Docker 读取、原生桌面联动与自动反代修正（推荐，一次性配置）
+### 2. 一键开启联动、Docker 识别与原生反向代理修正（推荐，免手工 SSH）
 
-由于绿联 `.upk` 默认运行在只读沙盒中且无 `/run/docker.sock`、桌面配置目录及 Nginx 规则目录权限，如需使用 **Docker 容器一键导入**、**原生 `.accessctrl` 桌面快捷方式同步** 以及 **自动修正 `com.ugdesk.app.*` 专属 Nginx 反代规则（支持局域网与 UGLink 远程穿透）**，可通过 SSH 在绿联 NAS 上添加如下 systemd drop-in（不影响绿联原厂文件，重装可保留）：
+1. 确保绿联 **控制面板 → 终端机** 中已开启 **SSH**（默认端口 `22`）。
+2. 打开 `UGDesk Lite` → 点击右上角 **设置**。
+3. 在 **绿联应用中心联动** 中填写绿联管理员账号、密码与默认安装存储卷（如 `/volume1`），点击 **保存并验证连接**。
+4. 后台会自动检测沙盒权限：若尚未放行，将**自动通过本机 SSH 写入 `systemd drop-in` 并平滑重启**（约 2 秒完成），一并解锁 **Docker 容器识别**、**原生 `.accessctrl` 桌面快捷方式同步** 与 **原生应用 Nginx 反代自动修正**，无需手动输命令行。
+
+> 若未开启系统 SSH，也可手动在 NAS 终端执行一次性配置：
 
 ```bash
 sudo mkdir -p /etc/systemd/system/com.danborad.ugdesk.service.d
@@ -64,7 +69,7 @@ sudo systemctl restart com.danborad.ugdesk
 
 ```bash
 cd ugdesk
-UPK_BUILD_NUM=13 ./build-upk.sh
+UPK_BUILD_NUM=14 ./build-upk.sh
 ```
 
 脚本会自动下载绿联官方 `ugcli`（缓存至 `/tmp/ugcli-cache/ugcli`）、交叉编译 `ugdesk` 与 `ugdesk-stub`（`amd64` & `arm64`），并输出标准 `.upk` 安装包至 `ugdesk/build_dir/pkgs/upk/`。

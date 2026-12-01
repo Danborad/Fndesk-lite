@@ -24,6 +24,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 )
 
 type ugosConfig struct {
@@ -426,12 +428,30 @@ func handleUgosConfigPost(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, 500, map[string]any{"success": false, "message": "保存配置失败: " + err.Error()})
 		return
 	}
+
+	restarting := false
+	sshBootstrapped := false
+	msg := "绿联应用中心账号验证并保存成功！"
+	if !isSandboxPrivileged() {
+		if err := bootstrapSandboxViaSSH(cfg.Username, cfg.Password); err != nil {
+			log.Printf("[UGDesk Lite] 本机 SSH 自动放行沙盒失败: %v\n", err)
+			msg = fmt.Sprintf("应用中心连接成功！但自动开启 Docker 权限失败（%v），请确认已在绿联控制面板开启 SSH 后再点一次保存", err)
+		} else {
+			restarting = true
+			sshBootstrapped = true
+			msg = "验证成功！已自动通过本机 SSH 放行 Docker 与原生权限，正在重启生效..."
+			log.Printf("[UGDesk Lite] 已通过本机 SSH 自动写入 systemd drop-in，即将重启服务\n")
+		}
+	}
+
 	sendJSON(w, 200, map[string]any{
-		"success":     true,
-		"configured":  true,
-		"username":    cfg.Username,
-		"installPath": cfg.InstallPath,
-		"message":     "绿联应用中心账号验证并保存成功！",
+		"success":         true,
+		"configured":      true,
+		"username":        cfg.Username,
+		"installPath":     cfg.InstallPath,
+		"restarting":      restarting,
+		"sshBootstrapped": sshBootstrapped,
+		"message":         msg,
 	})
 }
 
@@ -714,4 +734,108 @@ func patchAllManagedNginxProxies() {
 			log.Printf("[UGDesk Lite] 启动自愈已修正 %d 个原生应用的 Nginx 反代配置并热重载\n", changedCount)
 		}
 	}
+}
+
+func isSandboxPrivileged() bool {
+	hasDocker := false
+	for _, sock := range []string{"/run/docker.sock", "/var/run/docker.sock"} {
+		if _, err := os.Stat(sock); err == nil {
+			hasDocker = true
+			break
+		}
+	}
+	if !hasDocker {
+		return false
+	}
+	if info, err := os.Stat(nginxServerDir); err != nil || !info.IsDir() {
+		return false
+	}
+	return true
+}
+
+func bootstrapSandboxViaSSH(username, password string) error {
+	if strings.TrimSpace(username) == "" || password == "" {
+		return errors.New("缺少管理员账号或密码")
+	}
+
+	candidates := []string{strings.TrimSpace(username)}
+	lower := strings.ToLower(candidates[0])
+	if lower != candidates[0] {
+		candidates = append(candidates, lower)
+	}
+
+	var client *ssh.Client
+	var dialErr error
+	var authedUser string
+
+	for _, user := range candidates {
+		cfg := &ssh.ClientConfig{
+			User: user,
+			Auth: []ssh.AuthMethod{
+				ssh.Password(password),
+				ssh.KeyboardInteractive(func(_, _ string, questions []string, _ []bool) ([]string, error) {
+					ans := make([]string, len(questions))
+					for i := range ans {
+						ans[i] = password
+					}
+					return ans, nil
+				}),
+			},
+			HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+			Timeout:         5 * time.Second,
+		}
+		c, err := ssh.Dial("tcp", "127.0.0.1:22", cfg)
+		if err == nil {
+			client = c
+			authedUser = user
+			break
+		}
+		dialErr = err
+	}
+	if client == nil {
+		if dialErr != nil && strings.Contains(dialErr.Error(), "connection refused") {
+			return errors.New("本机 SSH 服务未开启（127.0.0.1:22 拒绝连接）")
+		}
+		return fmt.Errorf("SSH 登录失败: %v", dialErr)
+	}
+	defer client.Close()
+
+	sess, err := client.NewSession()
+	if err != nil {
+		return fmt.Errorf("创建 SSH 会话失败: %v", err)
+	}
+	defer sess.Close()
+
+	dropInScript := `set -e
+mkdir -p /etc/systemd/system/com.danborad.ugdesk.service.d
+cat > /etc/systemd/system/com.danborad.ugdesk.service.d/docker.conf <<'EOF'
+[Service]
+User=root
+Group=root
+SupplementaryGroups=docker
+BindPaths=-/run/docker.sock
+BindPaths=-/ugreen/.config/.nas
+BindPaths=-/ugreen/static/shortcut
+BindPaths=-/etc/nginx/server.d
+BindPaths=-/run/nginx.pid
+EOF
+systemctl daemon-reload
+nohup bash -c 'sleep 1; systemctl restart com.danborad.ugdesk' >/dev/null 2>&1 </dev/null &
+`
+	var cmdStr string
+	if authedUser == "root" {
+		cmdStr = "bash -s"
+		sess.Stdin = strings.NewReader(dropInScript)
+	} else {
+		cmdStr = "sudo -S -p '' bash -s"
+		sess.Stdin = strings.NewReader(password + "\n" + dropInScript)
+	}
+	if out, err := sess.CombinedOutput(cmdStr); err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg == "" {
+			msg = err.Error()
+		}
+		return fmt.Errorf("执行放行脚本失败: %s", msg)
+	}
+	return nil
 }
