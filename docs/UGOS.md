@@ -24,8 +24,8 @@
 ### 1. 下载安装 `.upk`
 
 从 [GitHub Releases](https://github.com/Danborad/Fndesk-lite/releases/latest) 下载对应架构安装包：
-- **x86_64 机型**（如 DXP4800 / DXP6800 等）：`ugdesk_1.0.0.0023_amd64.upk`（内置 `ugcli v1.1.0.31` 打包器，支持一键生成与自动安装原生 `.upk`）
-- **ARM64 机型**：`ugdesk_1.0.0.0023_arm64.upk`（同样内置 ARM64 原生 `ugcli v1.1.0.31` 打包器，支持一键生成与自动安装原生 `.upk`）
+- **x86_64 机型**（如 DXP4800 / DXP6800 等）：`ugdesk_1.0.0.0024_amd64.upk`（内置 `ugcli v1.1.0.31` 打包器，支持一键生成与自动安装原生 `.upk`）
+- **ARM64 机型**：`ugdesk_1.0.0.0024_arm64.upk`（同样内置 ARM64 原生 `ugcli v1.1.0.31` 打包器，支持一键生成与自动安装原生 `.upk`）
 
 在绿联桌面打开 **应用中心 → 手动安装** 上传 `.upk` 并启用即可。
 
@@ -69,7 +69,7 @@ sudo systemctl restart com.danborad.ugdesk
 
 ```bash
 cd ugdesk
-UPK_BUILD_NUM=23 ./build-upk.sh
+UPK_BUILD_NUM=24 ./build-upk.sh
 ```
 
 脚本会自动下载绿联官方 `ugcli`（缓存至 `/tmp/ugcli-cache/ugcli`）、交叉编译 `ugdesk` 与 `ugdesk-stub`（`amd64` & `arm64`），并输出标准 `.upk` 安装包至 `ugdesk/build_dir/pkgs/upk/`。
