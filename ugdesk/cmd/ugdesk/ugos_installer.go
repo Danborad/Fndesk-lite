@@ -322,6 +322,7 @@ func ugosInstallUpk(cfg ugosConfig, appID, filename string, upkBytes []byte) err
 	if err != nil {
 		return err
 	}
+	alreadyInstalled := ugosIsAppInstalled(sess, appID)
 	// 直接上传并覆盖安装/升级，不再先卸载（保留原有分配端口与浏览器 Origin 登录态）
 	if err := ugosUploadUpk(sess, filename, upkBytes); err != nil {
 		return err
@@ -342,6 +343,11 @@ func ugosInstallUpk(cfg ugosConfig, appID, filename string, upkBytes []byte) err
 	}
 	if intVal(res, "code", 0) != 200 {
 		return fmt.Errorf("应用中心安装失败: %s (code=%d)", strVal(res, "msg"), intVal(res, "code", 0))
+	}
+
+	if alreadyInstalled {
+		// 覆盖安装时 app_serv 异步解压并重写 Nginx 配置，避免旧的已安装状态导致 800ms 即误判完成
+		time.Sleep(2500 * time.Millisecond)
 	}
 
 	// 轮询安装结果（最多 45 秒）
@@ -654,6 +660,24 @@ func tryPatchAppNginxOnce(confPath string) (bool, error) {
 	return true, nil
 }
 
+func watchAppNginxOverwrite(id, path string) {
+	go func() {
+		for _, sec := range []int{2, 3, 4, 5, 6, 8, 10} {
+			time.Sleep(time.Duration(sec) * time.Second)
+			patched, err := tryPatchAppNginxOnce(path)
+			if err != nil {
+				if !os.IsNotExist(err) {
+					log.Printf("[UGDesk Lite] 后台守卫复检应用 %s Nginx 反代失败: %v\n", id, err)
+				}
+				continue
+			}
+			if patched {
+				log.Printf("[UGDesk Lite] 后台守卫检测到应用 %s 的 Nginx 配置被覆盖还原，已自动重新补修并热重载\n", id)
+			}
+		}
+	}()
+}
+
 func patchAppNginxProxy(appID string) (bool, bool, error) {
 	if !strings.HasPrefix(appID, managedAppPrefix) || strings.Contains(appID, "/") || strings.Contains(appID, "..") {
 		return false, false, fmt.Errorf("非法的托管应用 ID: %s", appID)
@@ -666,6 +690,8 @@ func patchAppNginxProxy(appID string) (bool, bool, error) {
 	for i := 0; i < 8; i++ {
 		patched, err := tryPatchAppNginxOnce(confPath)
 		if err == nil {
+			// 覆盖升级时 app_serv 可能在几秒后延迟重写 conf，始终启动后台守卫兜底复检
+			watchAppNginxOverwrite(appID, confPath)
 			return patched, false, nil
 		}
 		lastErr = err
@@ -684,6 +710,7 @@ func patchAppNginxProxy(appID string) (bool, bool, error) {
 					if patched {
 						log.Printf("[UGDesk Lite] 后台轮询已自动修正应用 %s 的 Nginx 全协议反代规则并热重载\n", id)
 					}
+					watchAppNginxOverwrite(id, path)
 					return
 				}
 				if !os.IsNotExist(err) {
