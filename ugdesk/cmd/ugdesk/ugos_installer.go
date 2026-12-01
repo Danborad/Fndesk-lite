@@ -488,20 +488,23 @@ func handleInstallIconUpk(w http.ResponseWriter, r *http.Request) {
 	_ = writeIcons(icons)
 	_, _ = syncNativeShortcuts()
 
-	patched, patchErr := patchAppNginxProxy(appID)
-	msg := "已自动安装为绿联原生应用！PC 桌面与手机端 App「三方应用」均已生效（支持局域网与 UGLink 远程直连）。"
+	patched, asyncPending, patchErr := patchAppNginxProxy(appID)
+	msg := "已安装为绿联原生应用，PC 桌面与手机端均已生效"
 	if patchErr != nil {
 		log.Printf("[UGDesk Lite] 修正应用 %s Nginx 反代配置失败: %v\n", appID, patchErr)
-		msg = fmt.Sprintf("已自动安装为绿联原生应用，但自动修正 Nginx 反代配置失败（%v），请确认已完成宿主机 systemd drop-in 挂载。", patchErr)
+		msg = fmt.Sprintf("原生应用已安装，但自动配置反代失败（%v）", patchErr)
+	} else if asyncPending {
+		log.Printf("[UGDesk Lite] 应用 %s 的 Nginx 配置尚未落盘，已转入后台自动轮询补修\n", appID)
 	} else if patched {
 		log.Printf("[UGDesk Lite] 已自动修正应用 %s 的 Nginx 全协议反代规则并热重载\n", appID)
 	}
 
 	sendJSON(w, 200, map[string]any{
-		"success":     true,
-		"nativeAppId": appID,
+		"success":      true,
+		"nativeAppId":  appID,
 		"nginxPatched": patched,
-		"message":     msg,
+		"nginxPending": asyncPending,
+		"message":      msg,
 	})
 }
 
@@ -616,22 +619,10 @@ func writeNginxConfAtomic(confPath string, content []byte) error {
 	return os.WriteFile(confPath, content, 0644)
 }
 
-func patchAppNginxProxy(appID string) (bool, error) {
-	if !strings.HasPrefix(appID, managedAppPrefix) || strings.Contains(appID, "/") || strings.Contains(appID, "..") {
-		return false, fmt.Errorf("非法的托管应用 ID: %s", appID)
-	}
-	confPath := filepath.Join(nginxServerDir, appID+".conf")
-	var raw []byte
-	var readErr error
-	for i := 0; i < 10; i++ {
-		raw, readErr = os.ReadFile(confPath)
-		if readErr == nil {
-			break
-		}
-		time.Sleep(300 * time.Millisecond)
-	}
-	if readErr != nil {
-		return false, fmt.Errorf("读取 %s 失败: %v", confPath, readErr)
+func tryPatchAppNginxOnce(confPath string) (bool, error) {
+	raw, err := os.ReadFile(confPath)
+	if err != nil {
+		return false, err
 	}
 	patched, changed := patchNginxConfContent(string(raw))
 	if !changed {
@@ -644,6 +635,50 @@ func patchAppNginxProxy(appID string) (bool, error) {
 		return true, err
 	}
 	return true, nil
+}
+
+func patchAppNginxProxy(appID string) (bool, bool, error) {
+	if !strings.HasPrefix(appID, managedAppPrefix) || strings.Contains(appID, "/") || strings.Contains(appID, "..") {
+		return false, false, fmt.Errorf("非法的托管应用 ID: %s", appID)
+	}
+	if _, err := os.Stat(nginxServerDir); err != nil {
+		return false, false, errors.New("未挂载 /etc/nginx/server.d，请先配置宿主机 systemd drop-in")
+	}
+	confPath := filepath.Join(nginxServerDir, appID+".conf")
+	var lastErr error
+	for i := 0; i < 8; i++ {
+		patched, err := tryPatchAppNginxOnce(confPath)
+		if err == nil {
+			return patched, false, nil
+		}
+		lastErr = err
+		if !os.IsNotExist(err) {
+			return patched, false, err
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	// 绿联 app_serv 异步生成 Nginx 配置较慢（常见 10~25 秒），转入后台持续轮询补修，避免误报失败
+	if os.IsNotExist(lastErr) {
+		go func(id, path string) {
+			for i := 0; i < 45; i++ {
+				time.Sleep(1 * time.Second)
+				patched, err := tryPatchAppNginxOnce(path)
+				if err == nil {
+					if patched {
+						log.Printf("[UGDesk Lite] 后台轮询已自动修正应用 %s 的 Nginx 全协议反代规则并热重载\n", id)
+					}
+					return
+				}
+				if !os.IsNotExist(err) {
+					log.Printf("[UGDesk Lite] 后台轮询修正应用 %s Nginx 反代失败: %v\n", id, err)
+					return
+				}
+			}
+			log.Printf("[UGDesk Lite] 后台等待应用 %s 的 Nginx 配置超时: %s\n", id, path)
+		}(appID, confPath)
+		return false, true, nil
+	}
+	return false, false, lastErr
 }
 
 func patchAllManagedNginxProxies() {

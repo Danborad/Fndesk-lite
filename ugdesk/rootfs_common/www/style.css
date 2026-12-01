@@ -1018,15 +1018,20 @@ select.form-control { cursor: pointer; }
 
 /* Toast 提示 */
 .toast-container {
-  position: fixed; top: 1.25rem; right: 1.25rem; z-index: 9999;
-  display: flex; flex-direction: column; gap: 0.6rem; pointer-events: none;
+  position: fixed; top: 1rem; right: 1rem; z-index: 9999;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem; pointer-events: none;
 }
 .toast {
-  padding: 0.72rem 1.2rem; border-radius: var(--radius-pill);
-  font-size: 0.84rem; font-weight: 600; display: flex; align-items: center; gap: 0.55rem;
-  box-shadow: var(--shadow-modal); pointer-events: auto; animation: toastIn 0.25s var(--ease);
-  color: #fff; backdrop-filter: blur(20px); max-width: 360px;
+  padding: 0.56rem 0.92rem; border-radius: 13px;
+  font-size: 0.81rem; line-height: 1.45; font-weight: 500;
+  display: flex; align-items: flex-start; gap: 0.5rem;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.22); pointer-events: auto;
+  animation: toastIn 0.22s var(--ease);
+  color: #fff; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  max-width: 310px; width: fit-content; word-break: break-word;
 }
+.toast i { margin-top: 0.16rem; flex-shrink: 0; font-size: 0.88rem; }
 .toast-success { background: rgba(16, 185, 129, 0.92); }
 .toast-error { background: rgba(239, 68, 68, 0.92); }
 .toast-info { background: rgba(37, 99, 235, 0.92); }
