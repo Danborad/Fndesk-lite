@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"regexp"
 	"runtime"
@@ -58,7 +59,16 @@ type selfUpdateInfo struct {
 }
 
 func httpGetWithTimeout(rawURL string, timeout time.Duration, maxBytes int64) ([]byte, error) {
-	client := &http.Client{Timeout: timeout}
+	client := &http.Client{
+		Timeout: timeout,
+		Transport: &http.Transport{
+			DialContext: (&net.Dialer{
+				Timeout: 6 * time.Second,
+			}).DialContext,
+			TLSHandshakeTimeout:   6 * time.Second,
+			ResponseHeaderTimeout: 8 * time.Second,
+		},
+	}
 	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
