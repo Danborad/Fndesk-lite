@@ -1738,7 +1738,8 @@ i18n:
 		return "", "", "", nil, fmt.Errorf("写入 project.yaml 失败: %v", err)
 	}
 
-	cmd := exec.Command(ugcliPath, "pack", "--arch", arch, "--build", "1")
+	buildNum := int(time.Now().Unix()%8999) + 1000
+	cmd := exec.Command(ugcliPath, "pack", "--arch", arch, "--build", strconv.Itoa(buildNum))
 	cmd.Dir = workDir
 	cmd.Env = append(os.Environ(), "HOME="+workDir)
 	if out, err := cmd.CombinedOutput(); err != nil {

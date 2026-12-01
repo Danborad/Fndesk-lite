@@ -322,10 +322,7 @@ func ugosInstallUpk(cfg ugosConfig, appID, filename string, upkBytes []byte) err
 	if err != nil {
 		return err
 	}
-	if ugosIsAppInstalled(sess, appID) {
-		_ = ugosUninstallWithSession(sess, appID)
-		time.Sleep(1200 * time.Millisecond)
-	}
+	// 直接上传并覆盖安装/升级，不再先卸载（保留原有分配端口与浏览器 Origin 登录态）
 	if err := ugosUploadUpk(sess, filename, upkBytes); err != nil {
 		return err
 	}
