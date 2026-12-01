@@ -1163,6 +1163,8 @@ function openAddIconModal() {
   if (urlInput) urlInput.value = "";
   const urlBar = document.getElementById("onlineUrlBar");
   if (urlBar) urlBar.style.display = "none";
+  const stationBar = document.getElementById("iconStationBar");
+  if (stationBar) stationBar.style.display = "none";
 
   const autoUpkEl = document.getElementById("fieldAutoInstallUpk");
   if (autoUpkEl) autoUpkEl.checked = false;
@@ -1195,7 +1197,7 @@ function editIcon(id) {
   const genNativeEl = document.getElementById("fieldGenerateNative");
   if (genNativeEl) genNativeEl.checked = false;
   
-  document.getElementById("editModalTitle").innerHTML = `<i class="fa fa-crop" style="color: var(--accent);"></i> 编辑应用图标: ${escapeHtml(item.fndata_Title)}`;
+  document.getElementById("editModalTitle").innerHTML = `<i class="fa fa-crop" style="color: var(--accent);"></i> 编辑应用图标`;
 
   // 回显裁切、底色与文字图标设置
   const cs = item.cropSettings || {};
@@ -1220,6 +1222,8 @@ function editIcon(id) {
   if (urlInput) urlInput.value = "";
   const urlBar = document.getElementById("onlineUrlBar");
   if (urlBar) urlBar.style.display = "none";
+  const stationBar = document.getElementById("iconStationBar");
+  if (stationBar) stationBar.style.display = "none";
 
   document.querySelectorAll(".font-color-dot").forEach(d => {
     d.classList.toggle("active", d.dataset.color === state.cropper.fontColor);
