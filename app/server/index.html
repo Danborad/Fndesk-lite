@@ -6,12 +6,14 @@
   <title>Fndesk Lite - 飞牛桌面图标工坊</title>
   <link rel="icon" href="favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="fonts/font-awesome.min.css">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=257">
   <script>
-    // 尽早应用已保存的主题，避免刷新时闪白/闪黑
+    // 尽早应用已保存的主题（未手动设置时跟随系统浅/深色），避免刷新时闪白/闪黑
     (function () {
       try {
-        if (localStorage.getItem("fndesk_theme") === "light") {
+        var saved = localStorage.getItem("fndesk_theme");
+        var sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        if (saved === "light" || (!saved && !sysDark)) {
           document.documentElement.classList.add("theme-light-pre");
         }
       } catch (_) {}
@@ -32,7 +34,7 @@
     <div class="brand">
       <div class="brand-title">
         <span>图标工坊</span>
-        <span class="badge-version">v2.5.6</span>
+        <span class="badge-version">v2.5.7</span>
       </div>
       <div class="desktop-status-badge" id="badgeDesktopStatus" title="飞牛桌面注入状态">
         <span class="status-dot"></span>
@@ -127,33 +129,126 @@
     </button>
   </div>
 
-  <!-- 图标裁剪与应用配置一体化模态框 (极简紧凑一页展示) -->
+  <!-- 图标裁剪与应用配置一体化模态框 (macOS 访达左侧预览工作台 + 右侧分组表单) -->
   <div class="modal-overlay" id="editModal">
-    <div class="modal modal-lg">
-      <div class="modal-header">
-        <h3 class="modal-title" id="editModalTitle">
-          <i class="fa fa-crop" style="color: var(--accent);"></i> 图标裁剪与应用配置
-        </h3>
-        <button class="btn btn-secondary btn-icon" id="btnCloseEditModal">&times;</button>
-      </div>
-      <div class="modal-body">
-        <form id="iconForm" onsubmit="return false;">
-          <input type="hidden" id="fieldId">
-          <input type="hidden" id="fieldLanPic">
-          <input type="hidden" id="fieldIconDataUrl">
-          <input type="hidden" id="fieldAppname">
-          <input type="hidden" id="fieldFnAppicon">
+    <div class="modal modal-mac-workbench">
+      <form id="iconForm" onsubmit="return false;" class="workbench-grid">
+        <input type="hidden" id="fieldId">
+        <input type="hidden" id="fieldLanPic">
+        <input type="hidden" id="fieldIconDataUrl">
+        <input type="hidden" id="fieldAppname">
+        <input type="hidden" id="fieldFnAppicon">
 
-          <div class="modal-two-col">
-            <!-- 左列：应用基础配置 -->
-            <div class="modal-col-form">
+        <!-- 左列：图标预览工作台 -->
+        <div class="studio-workbench-col">
+          <!-- 模式切换 (图片 / 文字) -->
+          <div class="studio-header-tabs">
+            <button type="button" class="studio-tab-btn active" id="tabModeImage" title="图片模式（本地上传、网络链接、内置图标库、自动抓取）">
+              <i class="fa fa-picture-o"></i> <span>图片</span>
+            </button>
+            <button type="button" class="studio-tab-btn" id="tabModeText" title="文字图标模式（自定义文字、换行显示、调节字号）">
+              <i class="fa fa-font"></i> <span>文字</span>
+            </button>
+          </div>
+
+          <!-- 极简高定预览舞台 -->
+          <div class="studio-canvas-wrapper" id="canvasContainer" title="按住拖动画布，滚轮/按钮缩放，双击重置">
+            <canvas id="studioCanvas" width="256" height="256" class="studio-crop-canvas"></canvas>
+            <div class="studio-crop-frame" id="cropFrame"></div>
+            <div class="studio-zoom-badge" id="cropZoomBadge">100%</div>
+          </div>
+
+          <!-- 紧凑磨砂胶囊工具控制行 -->
+          <div class="studio-tool-row">
+            <button type="button" class="studio-tool-btn" id="btnRotateCCW" title="逆时针旋转 90°">
+              <i class="fa fa-rotate-left"></i>
+            </button>
+            <button type="button" class="studio-tool-btn" id="btnRotateCW" title="顺时针旋转 90°">
+              <i class="fa fa-rotate-right"></i>
+            </button>
+            <button type="button" class="studio-tool-btn" id="btnResetCrop" title="重置居中与大小">
+              <i class="fa fa-refresh"></i>
+            </button>
+            <span class="studio-tool-divider"></span>
+            <button type="button" class="studio-tool-btn" id="btnZoomOut" title="缩小 (或鼠标滚轮)">
+              <i class="fa fa-minus"></i>
+            </button>
+            <button type="button" class="studio-tool-btn" id="btnZoomIn" title="放大 (或鼠标滚轮)">
+              <i class="fa fa-plus"></i>
+            </button>
+          </div>
+
+          <!-- 图片模式操作栏 (2x2 规整网格) -->
+          <div class="cropper-actions-row" id="imageModeActions">
+            <button type="button" class="btn btn-secondary btn-xs studio-action-btn" id="btnUploadLocal" title="上传本地图片或 SVG">
+              <i class="fa fa-upload"></i> <span>本地上传</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-xs studio-action-btn" id="btnOnlineImage" title="粘贴或输入在线图片地址 (URL)">
+              <i class="fa fa-link"></i> <span>网络链接</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-xs studio-action-btn" id="btnIconStation" title="从内置 IconStation 4.5万+ 高清图标库搜索">
+              <i class="fa fa-th-large"></i> <span>图标库</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-xs studio-action-btn" id="btnSniffFavicon" title="根据端口/地址/应用名自动抓取高清图标">
+              <i class="fa fa-magic"></i> <span>自动抓取</span>
+            </button>
+            <input type="file" id="localFileInput" accept="image/*" style="display: none;">
+          </div>
+
+          <!-- 在线图片地址输入栏 -->
+          <div class="cropper-sub-bar" id="onlineUrlBar" style="display: none;">
+            <input type="text" id="fieldOnlineImgUrl" class="form-control form-control-xs" placeholder="粘贴图片链接 (http/https 或 data:)">
+            <button type="button" class="btn btn-primary btn-xs" id="btnConfirmOnlineUrl">加载</button>
+          </div>
+
+          <!-- 文字图标控制面板 -->
+          <div class="studio-text-panel" id="textModePanel" style="display: none;">
+            <div class="text-input-row">
+              <textarea id="fieldTextContent" class="form-control form-control-xs text-area-compact" rows="2" placeholder="输入文字（按 Enter 换行）"></textarea>
+            </div>
+            <div class="text-options-row">
+              <div class="text-size-control">
+                <span class="text-opt-label">大小:</span>
+                <input type="range" id="fieldTextSize" min="18" max="140" value="64" step="2" class="text-range-slider" title="滑动调节文字大小">
+                <span class="text-size-badge" id="textSizeBadge">64px</span>
+              </div>
+              <div class="text-color-control">
+                <span class="text-opt-label">字色:</span>
+                <button type="button" class="font-color-dot active" data-color="#ffffff" style="background: #ffffff;" title="纯白文字"></button>
+                <button type="button" class="font-color-dot" data-color="#0f172a" style="background: #0f172a;" title="深色文字"></button>
+                <button type="button" class="font-color-dot" data-color="#fbbf24" style="background: #fbbf24;" title="金色文字"></button>
+                <div class="font-color-custom-wrapper" title="自定义文字颜色">
+                  <input type="color" id="fieldFontColorCustom" value="#ffffff" class="font-color-picker">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 单排精选底色盘 -->
+          <div class="studio-palette-section">
+            <div class="studio-palette-dots" id="paletteDots"></div>
+          </div>
+        </div>
+
+        <!-- 右列：标题 + 分组表单 + 底部操作区 -->
+        <div class="workbench-form-col">
+          <div class="workbench-header">
+            <h3 class="modal-title" id="editModalTitle">
+              <i class="fa fa-crop" style="color: var(--accent);"></i> 编辑应用图标
+            </h3>
+            <button type="button" class="btn btn-secondary btn-icon" id="btnCloseEditModal">&times;</button>
+          </div>
+
+          <div class="workbench-body">
+            <!-- 分组 1：应用与地址 -->
+            <div class="form-group-card">
               <div class="form-row">
-                <div class="form-group" style="flex: 1.2;">
+                <div class="form-group">
                   <label class="form-label">* 应用名称</label>
                   <input type="text" class="form-control" id="fieldTitle" required placeholder="如：Jellyfin、青龙、New-API">
                 </div>
-                <div class="form-group" style="flex: 1;">
-                  <label class="form-label"><i class="fa fa-docker" style="color: var(--accent);"></i> Docker 导入</label>
+                <div class="form-group">
+                  <label class="form-label"><i class="fa fa-docker" style="color: var(--accent);"></i> Docker 容器</label>
                   <select class="form-control" id="dockerSelect">
                     <option value="">-- 选择容器 --</option>
                   </select>
@@ -167,10 +262,13 @@
                 </div>
                 <div class="form-group">
                   <label class="form-label">公网地址 (WAN)</label>
-                  <input type="text" class="form-control" id="fieldWan" placeholder="如 https://nas.example.com">
+                  <input type="text" class="form-control" id="fieldWan" placeholder="可选，如 https://nas.example.com">
                 </div>
               </div>
+            </div>
 
+            <!-- 分组 2：打开方式与协议 -->
+            <div class="form-group-card">
               <div class="form-row">
                 <div class="form-group">
                   <label class="form-label">打开方式</label>
@@ -188,126 +286,49 @@
                   </select>
                 </div>
               </div>
-
-              <label class="switch-card" id="cardNativeSwitch" for="fieldGenerateNative">
-                <div class="switch-card-info">
-                  <div class="switch-card-title">
-                    <i class="fa fa-cube"></i> 注册为飞牛原生应用
-                  </div>
-                  <div class="switch-card-desc">
-                    桌面、手机 App 与 FN Connect 同步显示，可随时卸载
-                  </div>
-                </div>
-                <span class="toggle-switch">
-                  <input type="checkbox" id="fieldGenerateNative">
-                  <span class="toggle-slider"></span>
-                </span>
-              </label>
             </div>
 
-            <!-- 右列：图标裁剪工坊 (极简无缝裁剪) -->
-            <div class="modal-col-studio studio-cropper-col">
-              <!-- 第 1 行：模式切换 (图片模式 / 文字图标) -->
-              <div class="studio-header-tabs">
-                <button type="button" class="studio-tab-btn active" id="tabModeImage" title="图片模式（本地上传、在线链接、抓取 Favicon）">
-                  <i class="fa fa-picture-o"></i> <span>图片模式</span>
-                </button>
-                <button type="button" class="studio-tab-btn" id="tabModeText" title="文字图标模式（自定义文字、换行显示、调节字号）">
-                  <i class="fa fa-font"></i> <span>文字图标</span>
-                </button>
-              </div>
-
-              <!-- 第 2 行：图片模式专用操作栏 -->
-              <div class="cropper-actions-row" id="imageModeActions">
-                <button type="button" class="btn btn-secondary btn-xs studio-action-btn" id="btnUploadLocal" title="上传本地图片或 SVG">
-                  <i class="fa fa-upload"></i> <span>本地上传</span>
-                </button>
-                <button type="button" class="btn btn-secondary btn-xs studio-action-btn" id="btnOnlineImage" title="粘贴或输入在线图片地址 (URL)">
-                  <i class="fa fa-link"></i> <span>网络地址</span>
-                </button>
-                <button type="button" class="btn btn-secondary btn-xs studio-action-btn" id="btnSniffFavicon" title="根据填写的端口或地址自动抓取网站高清图标">
-                  <i class="fa fa-globe"></i> <span>自动抓取</span>
-                </button>
-                <input type="file" id="localFileInput" accept="image/*" style="display: none;">
-              </div>
-
-              <!-- 在线图片地址输入栏 -->
-              <div class="cropper-sub-bar" id="onlineUrlBar" style="display: none;">
-                <input type="text" id="fieldOnlineImgUrl" class="form-control form-control-xs" placeholder="粘贴在线图片链接 (支持 http/https 或 data: 图标)">
-                <button type="button" class="btn btn-primary btn-xs" id="btnConfirmOnlineUrl">加载</button>
-              </div>
-
-              <!-- 文字图标控制面板 -->
-              <div class="studio-text-panel" id="textModePanel" style="display: none;">
-                <div class="text-input-row">
-                  <textarea id="fieldTextContent" class="form-control form-control-xs text-area-compact" rows="2" placeholder="输入文字（直接自动显示，按 Enter 换行显示）"></textarea>
-                </div>
-                <div class="text-options-row">
-                  <div class="text-size-control">
-                    <span class="text-opt-label">大小:</span>
-                    <input type="range" id="fieldTextSize" min="18" max="140" value="64" step="2" class="text-range-slider" title="滑动调节文字大小">
-                    <span class="text-size-badge" id="textSizeBadge">64px</span>
-                  </div>
-                  <div class="text-color-control">
-                    <span class="text-opt-label">字色:</span>
-                    <button type="button" class="font-color-dot active" data-color="#ffffff" style="background: #ffffff;" title="纯白文字"></button>
-                    <button type="button" class="font-color-dot" data-color="#0f172a" style="background: #0f172a;" title="深色文字"></button>
-                    <button type="button" class="font-color-dot" data-color="#fbbf24" style="background: #fbbf24;" title="金色文字"></button>
-                    <div class="font-color-custom-wrapper" title="自定义文字颜色">
-                      <input type="color" id="fieldFontColorCustom" value="#ffffff" class="font-color-picker">
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- 带裁剪框的 Canvas -->
-              <div class="studio-canvas-wrapper" id="canvasContainer" title="按住拖动画布，滚轮/按钮缩放，双击重置">
-                <canvas id="studioCanvas" width="256" height="256" class="studio-crop-canvas"></canvas>
-                <!-- 白色四角裁切导向框 -->
-                <div class="studio-crop-frame" id="cropFrame">
-                  <div class="crop-corner top-left"></div>
-                  <div class="crop-corner top-right"></div>
-                  <div class="crop-corner bottom-left"></div>
-                  <div class="crop-corner bottom-right"></div>
-                </div>
-                <!-- 实时缩放倍率悬浮提示 -->
-                <div class="studio-zoom-badge" id="cropZoomBadge">100%</div>
-              </div>
-
-              <!-- 工具按钮控制行 (逆时针、顺时针、重置、缩小、放大) -->
-              <div class="studio-tool-row">
-                <button type="button" class="studio-tool-btn" id="btnRotateCCW" title="逆时针旋转 90°">
-                  <i class="fa fa-rotate-left"></i>
-                </button>
-                <button type="button" class="studio-tool-btn" id="btnRotateCW" title="顺时针旋转 90°">
-                  <i class="fa fa-rotate-right"></i>
-                </button>
-                <button type="button" class="studio-tool-btn" id="btnResetCrop" title="重置位置与缩放">
-                  <i class="fa fa-refresh"></i>
-                </button>
-                <button type="button" class="studio-tool-btn" id="btnZoomOut" title="缩小 (或鼠标滚轮)">
-                  <i class="fa fa-search-minus"></i>
-                </button>
-                <button type="button" class="studio-tool-btn" id="btnZoomIn" title="放大 (或鼠标滚轮)">
-                  <i class="fa fa-search-plus"></i>
-                </button>
-              </div>
-
-              <!-- 整齐两排圆点底色调色盘 -->
-              <div class="studio-palette-section">
-                <div class="studio-palette-dots" id="paletteDots">
-                  <!-- JS 动态注入两排标准圆点 -->
-                </div>
-              </div>
-
-              <!-- 操作按钮组 (取消与完成保存并排紧凑，无须向下滚动) -->
-              <div class="studio-action-row">
-                <button type="button" class="btn btn-secondary btn-sm" id="btnCancelEdit" style="flex: 1; padding: 0.42rem;">取消</button>
-                <button type="button" class="btn btn-primary btn-studio-done btn-sm" id="btnSaveIcon" style="flex: 1.8; margin-top: 0; padding: 0.42rem;">完成保存</button>
-              </div>
-            </div>
+            <label class="workbench-native-check" id="cardNativeSwitch" for="fieldGenerateNative">
+              <input type="checkbox" id="fieldGenerateNative">
+              <span>注册为飞牛原生应用（桌面、手机 App 与 FN Connect 同步显示）</span>
+            </label>
           </div>
-        </form>
+
+          <div class="workbench-footer">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnCancelEdit">取消</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnSaveIcon">完成保存</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 独立宽屏 IconStation 图标库选择弹窗 -->
+  <div class="modal-overlay modal-overlay-top" id="iconStationModal">
+    <div class="modal modal-iconstation">
+      <div class="modal-header">
+        <h3 class="modal-title">
+          <i class="fa fa-th-large" style="color: var(--accent);"></i> IconStation 高清图标库
+          <span class="ugos-status-pill" id="iconStationTotalPill">4.5万+ 图标</span>
+        </h3>
+        <button type="button" class="btn btn-secondary btn-icon" id="btnCloseIconStation">&times;</button>
+      </div>
+      <div class="modal-body iconstation-modal-body">
+        <div class="iconstation-toolbar">
+          <div class="iconstation-search-box">
+            <i class="fa fa-search"></i>
+            <input type="text" id="fieldIconStationQuery" class="form-control" placeholder="搜索应用名称或英文关键词，如 jellyfin、moviepilot、qb、nas...">
+          </div>
+          <div class="iconstation-filter-tabs" id="iconStationSourceTabs">
+            <button type="button" class="iconstation-source-btn active" data-source="">全部</button>
+            <button type="button" class="iconstation-source-btn" data-source="hd">HD-Icons</button>
+            <button type="button" class="iconstation-source-btn" data-source="homarr">Homarr</button>
+            <button type="button" class="iconstation-source-btn" data-source="open">OpenIcon</button>
+            <button type="button" class="iconstation-source-btn" data-source="mac">MacIcons</button>
+            <button type="button" class="iconstation-source-btn" data-source="thiings">Thiings</button>
+          </div>
+        </div>
+        <div class="iconstation-modal-grid" id="iconStationGrid"></div>
       </div>
     </div>
   </div>
@@ -403,6 +424,6 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- 业务脚本 -->
-  <script src="app.js"></script>
+  <script src="app.js?v=257"></script>
 </body>
 </html>

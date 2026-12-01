@@ -6,7 +6,7 @@
 
 为 **[飞牛 fnOS](https://www.fnnas.com/)** 与 **[绿联 UGOS Pro](https://www.ugnas.com/)** 分别打造的轻量级桌面图标与原生应用管理套件。
 
-![fnOS version](https://img.shields.io/badge/fnOS-v2.5.6-3b82f6?style=flat-square)
+![fnOS version](https://img.shields.io/badge/fnOS-v2.5.7-3b82f6?style=flat-square)
 ![UGOS Pro version](https://img.shields.io/badge/UGOS_Pro-v1.0.0-10b981?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 
@@ -20,8 +20,8 @@
 
 | 特性 | 飞牛 fnOS 版（`Fndesk Lite`） | 绿联 UGOS Pro 版（`UGDesk Lite`） |
 | --- | --- | --- |
-| **当前版本** | `v2.5.6` | `v1.0.0`（Build `0021`） |
-| **安装包格式** | `fndesk.fpk` | `ugdesk_1.0.0.0021_amd64.upk` / `arm64.upk` |
+| **当前版本** | `v2.5.7` | `v1.0.0`（Build `0023`） |
+| **安装包格式** | `fndesk.fpk` | `ugdesk_1.0.0.0023_amd64.upk` / `arm64.upk` |
 | **后端技术栈** | 纯开源 Node.js（零闭源二进制） | 零依赖 Go 原生静态二进制（`CGO_ENABLED=0`） |
 | **UI 风格** | Liquid Glass 浅/深双模 + 手机端适配 | Liquid Glass 浅/深双模 + 手机端适配 |
 | **品牌图标** | 黑金高定 `FN` | 黑金高定 `UG` |

@@ -9,6 +9,7 @@ const crypto = require("crypto");
 const { execSync, spawn, execFileSync } = require("child_process");
 const { URL } = require("url");
 const os = require("os");
+const iconstation = require("./iconstation");
 
 const PORT = parseInt(process.env.FNDESK_PORT || "9990", 10);
 const DOMAIN_SOCKET_PATH = "/var/apps/fndesk/target/fndesk.sock";
@@ -1515,6 +1516,7 @@ async function handleRequest(req, res) {
     (pathname === "/api/status" && req.method === "GET") ||
     (pathname === "/api/desktop-status" && req.method === "GET") ||
     (pathname === "/api/icons" && req.method === "GET") ||
+    (pathname === "/api/iconstation/img" && req.method === "GET") ||
     (pathname === "/api/login" && req.method === "POST");
 
   if (pathname.startsWith("/api/") && !isPublicApi && hasPassword()) {
@@ -1529,7 +1531,7 @@ async function handleRequest(req, res) {
     return sendJson(res, 200, {
       success: true,
       ready: true,
-      version: "2.5.6",
+      version: "2.5.7",
       hasPassword: hasPw,
       appName: "fndesk",
       nodeVersion: process.version,
@@ -1782,28 +1784,73 @@ async function handleRequest(req, res) {
     return sendJson(res, 200, { success: true, containers });
   }
 
-  // 9. 抓取网站 Favicon
+  // 9. 抓取在线图片（支持 GitHub Raw 镜像兜底）
   if (pathname === "/api/fetch-online-image" && req.method === "POST") {
     const body = await parseJsonBody(req);
     if (!body.url) return sendJson(res, 400, { success: false, message: "缺少图片 URL 参数" });
     try {
-      const dataUrl = await fetchOnlineImageAsDataUrl(body.url);
-      return sendJson(res, 200, { success: true, dataUrl });
+      if (String(body.url).startsWith("data:image/")) {
+        return sendJson(res, 200, { success: true, dataUrl: body.url });
+      }
+      const { mime, buf } = await iconstation.fetchImageWithMirror(body.url);
+      return sendJson(res, 200, { success: true, dataUrl: `data:${mime};base64,${buf.toString("base64")}` });
     } catch (e) {
-      return sendJson(res, 400, { success: false, message: "抓取在线图片失败: " + e.message });
+      try {
+        const dataUrl = await fetchOnlineImageAsDataUrl(body.url);
+        return sendJson(res, 200, { success: true, dataUrl });
+      } catch (e2) {
+        return sendJson(res, 400, { success: false, message: "抓取在线图片失败: " + (e2.message || e.message) });
+      }
     }
   }
 
-  // 9. 抓取网站 Favicon
+  // 9.5 内置 IconStation 图标库搜索与图片代理
+  if (pathname === "/api/iconstation/search" && req.method === "GET") {
+    const q = parsedUrl.searchParams.get("q") || "";
+    const src = parsedUrl.searchParams.get("source") || "";
+    const result = iconstation.searchIconstation(q, src, 60);
+    return sendJson(res, 200, { success: true, ...result });
+  }
+
+  if (pathname === "/api/iconstation/img" && req.method === "GET") {
+    const rawUrl = parsedUrl.searchParams.get("u") || "";
+    if (!rawUrl) return sendText(res, 400, "missing u");
+    try {
+      const { mime, buf } = await iconstation.fetchIconThumb(rawUrl);
+      res.writeHead(200, { "Content-Type": mime, "Cache-Control": "public, max-age=86400" });
+      return res.end(buf);
+    } catch (e) {
+      return sendText(res, 502, "fetch failed");
+    }
+  }
+
+  // 9. 抓取网站 Favicon（站点抓不到时自动回退内置 IconStation 图标库）
   if (pathname === "/api/fetch-favicon" && req.method === "POST") {
     const body = await parseJsonBody(req);
-    if (!body.url) return sendJson(res, 400, { success: false, message: "缺少 url 或端口参数" });
-    try {
-      const dataUrl = await fetchFaviconFromUrl(body.url, body);
-      return sendJson(res, 200, { success: true, dataUrl });
-    } catch (e) {
-      return sendJson(res, 400, { success: false, message: e.message });
+    const inputUrl = String(body.url || "").trim();
+    const title = String(body.title || "").trim();
+    if (!inputUrl && !title) return sendJson(res, 400, { success: false, message: "请先填写应用名称或内网端口/地址" });
+    if (inputUrl) {
+      try {
+        const dataUrl = await fetchFaviconFromUrl(inputUrl, body);
+        return sendJson(res, 200, { success: true, dataUrl, source: "site" });
+      } catch (_) {}
     }
+    if (title) {
+      const matched = iconstation.searchIconstation(title, "", 5).icons || [];
+      for (const item of matched) {
+        try {
+          const { mime, buf } = await iconstation.fetchImageWithMirror(item.url);
+          return sendJson(res, 200, {
+            success: true,
+            dataUrl: `data:${mime};base64,${buf.toString("base64")}`,
+            source: "iconstation",
+            matchedName: item.name
+          });
+        } catch (_) {}
+      }
+    }
+    return sendJson(res, 400, { success: false, message: "未能抓取到图标，可在「图标库」搜索或上传本地图片" });
   }
 
   // 10. 获取内置品牌预设图标库

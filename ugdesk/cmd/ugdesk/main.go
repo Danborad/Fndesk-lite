@@ -1969,9 +1969,9 @@ func main() {
 			handleIconstationSearch(w, r)
 		case p == "/api/iconstation/img" && r.Method == http.MethodGet:
 			handleIconstationImg(w, r)
-		case strings.HasPrefix(p, "/api/img/") && r.Method == http.MethodGet:
+		case strings.HasPrefix(p, "/api/img/") && (r.Method == http.MethodGet || r.Method == http.MethodHead):
 			serveImageSafe(w, r, strings.TrimPrefix(p, "/api/img/"))
-		case strings.HasPrefix(p, "/deskdata/img/") && r.Method == http.MethodGet:
+		case strings.HasPrefix(p, "/deskdata/img/") && (r.Method == http.MethodGet || r.Method == http.MethodHead):
 			serveImageSafe(w, r, strings.TrimPrefix(p, "/deskdata/img/"))
 		default:
 			fileServer.ServeHTTP(w, r)

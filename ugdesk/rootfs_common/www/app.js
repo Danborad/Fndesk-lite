@@ -1275,32 +1275,39 @@ function editIcon(id) {
     }
   }
 
-  // 关键：优先载入无损原始图 (rawPic)，应用已保存的 scale/pan/bgColor，避免多次编辑时图标指数级放大与裁切边缘不可逆丢失
+  // 关键：优先载入无损原始图 (rawPic)，若加载失败则自动回退到已成型的 fndata_LanPic
   const rawPic = item.fndata_RawPic || "";
+  const buildImgUrl = (p) => {
+    if (!p) return "";
+    let s = p;
+    if (s.startsWith("/deskdata/img/")) s = s.replace("/deskdata/img/", "/api/img/");
+    if (s.startsWith("/api/img/") || s.startsWith("/deskdata")) {
+      const stamp = item.updatedAt || Date.now();
+      return `${API_BASE.replace(/\/api$/, "")}${s}?t=${stamp}`;
+    }
+    return s;
+  };
+  const fallbackLanSrc = buildImgUrl(item.fndata_LanPic || "");
   if (rawPic) {
     state.cropper.hasRawSource = true;
     state.cropper.isExistingIcon = false;
     state.cropper.scale = cs.scale !== undefined ? cs.scale : 1.0;
     state.cropper.rawSource = rawPic;
-    let src = rawPic;
-    if (src.startsWith("/deskdata/img/")) src = src.replace("/deskdata/img/", "/api/img/");
-    if (src.startsWith("/api/img/")) {
-      const stamp = item.updatedAt || Date.now();
-      src = `${API_BASE.replace(/\/api$/, "")}${src}?t=${stamp}`;
-    }
-    loadCropperImage(src, false, true);
+    loadCropperImage(buildImgUrl(rawPic), false, true, null, () => {
+      if (fallbackLanSrc) {
+        state.cropper.hasRawSource = false;
+        state.cropper.isExistingIcon = true;
+        state.cropper.scale = 1.0;
+        state.cropper.rawSource = null;
+        loadCropperImage(fallbackLanSrc, true, false);
+      }
+    });
   } else {
-    // 兼容历史旧数据：直接载入已有成型图标，锁定缩放倍率为 1.0，防止二次放大变形
     state.cropper.hasRawSource = false;
     state.cropper.isExistingIcon = true;
     state.cropper.scale = 1.0;
     state.cropper.rawSource = null;
-    let src = item.fndata_LanPic || "";
-    if (src.startsWith("/deskdata")) {
-      const stamp = item.updatedAt || Date.now();
-      src = `${API_BASE.replace(/\/api$/, "")}${src}?t=${stamp}`;
-    }
-    loadCropperImage(src, true, false);
+    loadCropperImage(fallbackLanSrc, true, false);
   }
 
   renderDockerPortChips([], "");
