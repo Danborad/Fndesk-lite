@@ -344,27 +344,15 @@ async function restoreDesktop() {
 
 // ==================== 极简图标裁剪工坊 (苹果 Squircle 同款) ====================
 const WETAB_PALETTE = [
-  // 第一排
   { color: "transparent", title: "透明" },
   { color: "#ffffff", title: "纯白" },
-  { color: "#475569", title: "岩灰" },
-  { color: "#0f172a", title: "深黑" },
-  { color: "#f59e0b", title: "琥珀黄" },
-  { color: "#10b981", title: "翠绿" },
-  { color: "#06b6d4", title: "青碧" },
-  { color: "#38bdf8", title: "天蓝" },
+  { color: "#f1f5f9", title: "云灰" },
+  { color: "#0f172a", title: "深空黑" },
   { color: "#3b82f6", title: "官方蓝" },
-  { color: "#8b5cf6", title: "魅紫" },
-  // 第二排
-  { color: "#ec4899", title: "品粉" },
+  { color: "#10b981", title: "翡翠绿" },
+  { color: "#f59e0b", title: "琥珀黄" },
   { color: "#f43f5e", title: "珊瑚红" },
-  { color: "#ef4444", title: "正红" },
-  { color: "#e2d9cc", title: "米白" },
-  { color: "#d4a373", title: "浅驼" },
-  { color: "#8d5b4c", title: "醇棕" },
-  { color: "#65a30d", title: "草绿" },
-  { color: "#52b788", title: "薄荷" },
-  { color: "#a5b4fc", title: "淡紫" },
+  { color: "#8b5cf6", title: "罗兰紫" },
   { color: "rainbow", title: "自定义取色" }
 ];
 
@@ -530,12 +518,14 @@ function setCropperMode(mode, doRender = true) {
   const actionsImg = document.getElementById("imageModeActions");
   const panelTxt = document.getElementById("textModePanel");
   const onlineBar = document.getElementById("onlineUrlBar");
+  const stationBar = document.getElementById("iconStationBar");
 
   if (mode === "text") {
     if (tabTxt) tabTxt.classList.add("active");
     if (tabImg) tabImg.classList.remove("active");
     if (actionsImg) actionsImg.style.display = "none";
     if (onlineBar) onlineBar.style.display = "none";
+    if (stationBar) stationBar.style.display = "none";
     if (panelTxt) panelTxt.style.display = "flex";
 
     // 若文字为空，优先自动从标题同步
@@ -620,11 +610,12 @@ async function handleLoadOnlineUrl(inputUrl) {
   }
 }
 
-// 自动检测图片有效非透明主体边界，并计算贴合裁剪框的最佳缩放倍率
+// 自动检测图片有效非透明主体边界，保留舒适四周留白（主体占画布 78%，四周约 11% 间隙）
 function autoFitCropperScale(img) {
+  if (!img) return 1.0;
   const iw = img.naturalWidth || img.width || 0;
   const ih = img.naturalHeight || img.height || 0;
-  if (!iw || !ih) return 1.33;
+  if (!iw || !ih) return 1.04;
   try {
     const S = 128;
     const c = document.createElement("canvas");
@@ -649,12 +640,12 @@ function autoFitCropperScale(img) {
       const ch = (maxY - minY + 1) / S;
       const contentMax = Math.max(cw * iw, ch * ih) / Math.max(iw, ih);
       if (contentMax > 0.05) {
-        const ideal = 1.0 / (0.75 * contentMax);
+        const ideal = 0.78 / (0.75 * contentMax);
         return Math.max(0.5, Math.min(4.0, parseFloat(ideal.toFixed(2))));
       }
     }
   } catch (_) {}
-  return 1.33;
+  return 1.04;
 }
 
 function loadCropperImage(src, isExisting = false, hasRaw = false, onSuccess, onFail) {
@@ -691,7 +682,7 @@ function loadCropperImage(src, isExisting = false, hasRaw = false, onSuccess, on
 
 function initCanvasEvents() {
   const wrapper = document.getElementById("canvasContainer");
-  const displayRatio = 256 / 114;
+  const displayRatio = 256 / 128;
 
   // 拖动平移
   wrapper.addEventListener("mousedown", e => {
@@ -773,7 +764,9 @@ function initCanvasEvents() {
 
   // 双击画布重置大小与位置
   wrapper.addEventListener("dblclick", () => {
-    state.cropper.scale = 1.0;
+    state.cropper.scale = (state.cropper.mode === "image" && state.cropper.hasRawSource && state.cropper.image)
+      ? autoFitCropperScale(state.cropper.image)
+      : 1.0;
     state.cropper.panX = 0;
     state.cropper.panY = 0;
     state.cropper.rotation = 0;
@@ -840,7 +833,9 @@ function initCanvasEvents() {
     renderCropCanvas();
   };
   document.getElementById("btnResetCrop").onclick = () => {
-    state.cropper.scale = 1.0;
+    state.cropper.scale = (state.cropper.mode === "image" && state.cropper.hasRawSource && state.cropper.image)
+      ? autoFitCropperScale(state.cropper.image)
+      : 1.0;
     state.cropper.panX = 0;
     state.cropper.panY = 0;
     state.cropper.rotation = 0;
@@ -1298,17 +1293,17 @@ async function deleteIcon(id) {
   }
 }
 
-// 嗅探抓取 Favicon
+// 嗅探抓取 Favicon（站点抓不到时自动回退内置 IconStation 图标库）
 async function handleSniffFavicon() {
   const portOrUrl = document.getElementById("fieldLan").value.trim() || document.getElementById("fieldWan").value.trim();
   const title = document.getElementById("fieldTitle").value.trim();
-  if (!portOrUrl) {
-    return showToast("请先填写局域网端口或访问地址", "error");
+  if (!portOrUrl && !title) {
+    return showToast("请先填写应用名称或内网端口/地址", "error");
   }
 
   const btn = document.getElementById("btnSniffFavicon");
   btn.disabled = true;
-  btn.innerHTML = `<i class="fa fa-spinner fa-spin"></i> <span>抓取中...</span>`;
+  btn.innerHTML = `<i class="fa fa-spinner fa-spin"></i> <span>抓取中</span>`;
 
   try {
     const res = await fetchApi("/fetch-favicon", {
@@ -1326,13 +1321,17 @@ async function handleSniffFavicon() {
       state.cropper.panY = 0;
       state.cropper.rotation = 0;
       loadCropperImage(res.dataUrl, false, true);
-      showToast("图标探测成功！", "success");
+      if (res.source === "iconstation") {
+        showToast(`已从内置图标库匹配「${res.matchedName || title}」`, "success");
+      } else {
+        showToast("已抓取站点高清图标！", "success");
+      }
     }
   } catch (err) {
-    showToast(err.message || "未能抓取到图标，可直接上传图片", "error");
+    showToast(err.message || "未能抓取到图标，可在「图标库」搜索", "error");
   } finally {
     btn.disabled = false;
-    btn.innerHTML = `<i class="fa fa-globe"></i> <span>自动抓取</span>`;
+    btn.innerHTML = `<i class="fa fa-magic"></i> <span>抓取</span>`;
   }
 }
 
@@ -1714,6 +1713,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 在线图片 URL 展开与确认加载
   document.getElementById("btnOnlineImage").onclick = () => {
+    const stationBar = document.getElementById("iconStationBar");
+    if (stationBar) stationBar.style.display = "none";
     const bar = document.getElementById("onlineUrlBar");
     if (bar.style.display === "none" || !bar.style.display) {
       bar.style.display = "flex";
@@ -1722,6 +1723,81 @@ document.addEventListener("DOMContentLoaded", () => {
       bar.style.display = "none";
     }
   };
+
+  // 内置 IconStation 图标库搜索面板
+  let iconStationTimer = null;
+  async function loadIconStationList(query) {
+    const grid = document.getElementById("iconStationGrid");
+    if (!grid) return;
+    grid.innerHTML = `<div class="iconstation-empty"><i class="fa fa-spinner fa-spin"></i> 搜索中...</div>`;
+    try {
+      const res = await fetchApi(`/iconstation/search?q=${encodeURIComponent(query || "")}`);
+      const list = res.icons || [];
+      if (list.length === 0) {
+        grid.innerHTML = `<div class="iconstation-empty">未找到匹配图标，可换个英文关键词试试</div>`;
+        return;
+      }
+      grid.innerHTML = "";
+      list.forEach(item => {
+        const el = document.createElement("button");
+        el.type = "button";
+        el.className = "iconstation-item";
+        el.title = `${item.name} (${item.source})`;
+        const imgUrl = `/api/iconstation/img?u=${encodeURIComponent(item.url)}`;
+        el.innerHTML = `<img src="${imgUrl}" loading="lazy" alt="${escapeHtml(item.name)}"><span>${escapeHtml(item.name)}</span>`;
+        el.onclick = async () => {
+          const bar = document.getElementById("iconStationBar");
+          if (bar) bar.style.display = "none";
+          await handleLoadOnlineUrl(item.url);
+        };
+        grid.appendChild(el);
+      });
+    } catch (err) {
+      grid.innerHTML = `<div class="iconstation-empty">加载失败: ${escapeHtml(err.message || "网络异常")}</div>`;
+    }
+  }
+
+  const btnIconStation = document.getElementById("btnIconStation");
+  const iconStationBar = document.getElementById("iconStationBar");
+  const fieldIconStationQuery = document.getElementById("fieldIconStationQuery");
+  if (btnIconStation && iconStationBar) {
+    btnIconStation.onclick = () => {
+      const onlineBar = document.getElementById("onlineUrlBar");
+      if (onlineBar) onlineBar.style.display = "none";
+      if (iconStationBar.style.display === "none" || !iconStationBar.style.display) {
+        iconStationBar.style.display = "flex";
+        const defaultQ = document.getElementById("fieldTitle")?.value.trim() || "";
+        if (fieldIconStationQuery) {
+          fieldIconStationQuery.value = defaultQ;
+          fieldIconStationQuery.focus();
+        }
+        loadIconStationList(defaultQ);
+      } else {
+        iconStationBar.style.display = "none";
+      }
+    };
+  }
+  const btnCloseIconStation = document.getElementById("btnCloseIconStation");
+  if (btnCloseIconStation && iconStationBar) {
+    btnCloseIconStation.onclick = () => {
+      iconStationBar.style.display = "none";
+    };
+  }
+  if (fieldIconStationQuery) {
+    fieldIconStationQuery.oninput = e => {
+      clearTimeout(iconStationTimer);
+      iconStationTimer = setTimeout(() => {
+        loadIconStationList(e.target.value.trim());
+      }, 220);
+    };
+    fieldIconStationQuery.onkeydown = e => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        clearTimeout(iconStationTimer);
+        loadIconStationList(fieldIconStationQuery.value.trim());
+      }
+    };
+  }
   document.getElementById("btnConfirmOnlineUrl").onclick = () => handleLoadOnlineUrl();
   document.getElementById("fieldOnlineImgUrl").onkeydown = e => {
     if (e.key === "Enter") {

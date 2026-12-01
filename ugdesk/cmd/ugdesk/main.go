@@ -980,17 +980,12 @@ func handleFetchOnlineImage(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasPrefix(strings.ToLower(rawURL), "http://") && !strings.HasPrefix(strings.ToLower(rawURL), "https://") {
 		rawURL = "http://" + rawURL
 	}
-	ct, buf, err := httpGetBytes(rawURL)
+	ct, buf, err := fetchImageWithMirror(rawURL)
 	if err != nil {
 		sendJSON(w, 400, map[string]any{"success": false, "message": "抓取在线图片失败: " + err.Error()})
 		return
 	}
-	mime := isValidImageBuffer(buf, ct)
-	if mime == "" {
-		sendJSON(w, 400, map[string]any{"success": false, "message": "目标地址返回的不是有效图片"})
-		return
-	}
-	dataURL := fmt.Sprintf("data:%s;base64,%s", mime, base64.StdEncoding.EncodeToString(buf))
+	dataURL := fmt.Sprintf("data:%s;base64,%s", ct, base64.StdEncoding.EncodeToString(buf))
 	sendJSON(w, 200, map[string]any{"success": true, "dataUrl": dataURL})
 }
 
@@ -1001,20 +996,23 @@ func handleFetchFavicon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input := strings.TrimLeft(strVal(body, "url"), ":")
-	if input == "" {
-		sendJSON(w, 400, map[string]any{"success": false, "message": "缺少 url 或端口参数"})
+	title := strings.TrimSpace(strVal(body, "title"))
+	if input == "" && title == "" {
+		sendJSON(w, 400, map[string]any{"success": false, "message": "请先填写应用名称或地址端口"})
 		return
 	}
 	lanIP := getLanIp()
 	var hosts []string
-	if _, err := strconv.Atoi(input); err == nil {
-		hosts = []string{"http://127.0.0.1:" + input, "http://" + lanIP + ":" + input, "https://127.0.0.1:" + input}
-	} else {
-		u := input
-		if !strings.HasPrefix(strings.ToLower(u), "http://") && !strings.HasPrefix(strings.ToLower(u), "https://") {
-			u = "http://" + u
+	if input != "" {
+		if _, err := strconv.Atoi(input); err == nil {
+			hosts = []string{"http://127.0.0.1:" + input, "http://" + lanIP + ":" + input, "https://127.0.0.1:" + input}
+		} else {
+			u := input
+			if !strings.HasPrefix(strings.ToLower(u), "http://") && !strings.HasPrefix(strings.ToLower(u), "https://") {
+				u = "http://" + u
+			}
+			hosts = []string{u}
 		}
-		hosts = []string{u}
 	}
 
 	reLink := regexp.MustCompile(`(?i)<link[^>]+(?:icon|apple-touch-icon|shortcut)[^>]*>`)
@@ -1037,20 +1035,37 @@ func handleFetchFavicon(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		for _, suffix := range []string{"/logo.svg", "/logo.png", "/favicon.svg", "/favicon.png", "/favicon.ico", "/apple-touch-icon.png"} {
+		for _, suffix := range []string{"/logo.svg", "/logo.png", "/favicon.svg", "/favicon.png", "/apple-touch-icon.png", "/favicon.ico"} {
 			candidates = append(candidates, baseURL+suffix)
 		}
 		for _, cURL := range candidates {
 			if ct, buf, err := httpGetBytes(cURL); err == nil {
 				if mime := isValidImageBuffer(buf, ct); mime != "" {
 					dataURL := fmt.Sprintf("data:%s;base64,%s", mime, base64.StdEncoding.EncodeToString(buf))
-					sendJSON(w, 200, map[string]any{"success": true, "dataUrl": dataURL})
+					sendJSON(w, 200, map[string]any{"success": true, "dataUrl": dataURL, "source": "site"})
 					return
 				}
 			}
 		}
 	}
-	sendJSON(w, 400, map[string]any{"success": false, "message": "未能探测到有效图标，可点击上传本地图片"})
+
+	// 目标地址抓不到时，自动回退到内置 IconStation 图标库按应用名称匹配
+	if title != "" {
+		matched := searchIconstation(title, "", 5)
+		for _, item := range matched {
+			if mime, buf, err := fetchImageWithMirror(item["url"]); err == nil {
+				dataURL := fmt.Sprintf("data:%s;base64,%s", mime, base64.StdEncoding.EncodeToString(buf))
+				sendJSON(w, 200, map[string]any{
+					"success":     true,
+					"dataUrl":     dataURL,
+					"source":      "iconstation",
+					"matchedName": item["name"],
+				})
+				return
+			}
+		}
+	}
+	sendJSON(w, 400, map[string]any{"success": false, "message": "未能抓取到图标，可在「图标库」搜索或上传本地图片"})
 }
 
 const (
@@ -1822,6 +1837,7 @@ func main() {
 		isPublic := (p == "/api/status" && r.Method == http.MethodGet) ||
 			(p == "/api/desktop-status" && r.Method == http.MethodGet) ||
 			(p == "/api/icons" && r.Method == http.MethodGet) ||
+			(p == "/api/iconstation/img" && r.Method == http.MethodGet) ||
 			(strings.HasPrefix(p, "/api/img/") && r.Method == http.MethodGet) ||
 			(p == "/api/login" && r.Method == http.MethodPost)
 
@@ -1934,6 +1950,10 @@ func main() {
 			handleFetchOnlineImage(w, r)
 		case p == "/api/fetch-favicon" && r.Method == http.MethodPost:
 			handleFetchFavicon(w, r)
+		case p == "/api/iconstation/search" && r.Method == http.MethodGet:
+			handleIconstationSearch(w, r)
+		case p == "/api/iconstation/img" && r.Method == http.MethodGet:
+			handleIconstationImg(w, r)
 		case strings.HasPrefix(p, "/api/img/") && r.Method == http.MethodGet:
 			serveImageSafe(w, r, strings.TrimPrefix(p, "/api/img/"))
 		case strings.HasPrefix(p, "/deskdata/img/") && r.Method == http.MethodGet:

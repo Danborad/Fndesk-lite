@@ -6,7 +6,7 @@
   <title>UGDesk Lite - 绿联桌面图标工坊</title>
   <link rel="icon" href="favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="fonts/font-awesome.min.css">
-  <link rel="stylesheet" href="style.css?v=1009">
+  <link rel="stylesheet" href="style.css?v=1010">
   <script>
     // 尽早应用已保存的主题（未手动设置时跟随系统浅/深色），避免刷新时闪白/闪黑
     (function () {
@@ -215,21 +215,34 @@
               <!-- 第 2 行：图片模式专用操作栏 -->
               <div class="cropper-actions-row" id="imageModeActions">
                 <button type="button" class="btn btn-secondary btn-xs studio-action-btn" id="btnUploadLocal" title="上传本地图片或 SVG">
-                  <i class="fa fa-upload"></i> <span>本地上传</span>
+                  <i class="fa fa-upload"></i> <span>本地</span>
                 </button>
                 <button type="button" class="btn btn-secondary btn-xs studio-action-btn" id="btnOnlineImage" title="粘贴或输入在线图片地址 (URL)">
-                  <i class="fa fa-link"></i> <span>网络地址</span>
+                  <i class="fa fa-link"></i> <span>链接</span>
                 </button>
-                <button type="button" class="btn btn-secondary btn-xs studio-action-btn" id="btnSniffFavicon" title="根据填写的端口或地址自动抓取网站高清图标">
-                  <i class="fa fa-globe"></i> <span>自动抓取</span>
+                <button type="button" class="btn btn-secondary btn-xs studio-action-btn" id="btnIconStation" title="从内置 IconStation 4.5万+ 高清图标库搜索">
+                  <i class="fa fa-th-large"></i> <span>图标库</span>
+                </button>
+                <button type="button" class="btn btn-secondary btn-xs studio-action-btn" id="btnSniffFavicon" title="根据端口/地址/应用名自动抓取高清图标">
+                  <i class="fa fa-magic"></i> <span>抓取</span>
                 </button>
                 <input type="file" id="localFileInput" accept="image/*" style="display: none;">
               </div>
 
               <!-- 在线图片地址输入栏 -->
               <div class="cropper-sub-bar" id="onlineUrlBar" style="display: none;">
-                <input type="text" id="fieldOnlineImgUrl" class="form-control form-control-xs" placeholder="粘贴在线图片链接 (支持 http/https 或 data: 图标)">
+                <input type="text" id="fieldOnlineImgUrl" class="form-control form-control-xs" placeholder="粘贴在线图片链接 (http/https 或 data:)">
                 <button type="button" class="btn btn-primary btn-xs" id="btnConfirmOnlineUrl">加载</button>
+              </div>
+
+              <!-- 内置 IconStation 图标库搜索面板 -->
+              <div class="iconstation-drawer" id="iconStationBar" style="display: none;">
+                <div class="iconstation-search-row">
+                  <i class="fa fa-search"></i>
+                  <input type="text" id="fieldIconStationQuery" class="form-control form-control-xs" placeholder="搜索内置图标库，如 jellyfin、qb、nas...">
+                  <button type="button" class="iconstation-close-btn" id="btnCloseIconStation" title="收起图标库"><i class="fa fa-times"></i></button>
+                </div>
+                <div class="iconstation-grid" id="iconStationGrid"></div>
               </div>
 
               <!-- 文字图标控制面板 -->
@@ -255,21 +268,14 @@
                 </div>
               </div>
 
-              <!-- 带裁剪框的 Canvas -->
+              <!-- 极简高定预览舞台 -->
               <div class="studio-canvas-wrapper" id="canvasContainer" title="按住拖动画布，滚轮/按钮缩放，双击重置">
                 <canvas id="studioCanvas" width="256" height="256" class="studio-crop-canvas"></canvas>
-                <!-- 白色四角裁切导向框 -->
-                <div class="studio-crop-frame" id="cropFrame">
-                  <div class="crop-corner top-left"></div>
-                  <div class="crop-corner top-right"></div>
-                  <div class="crop-corner bottom-left"></div>
-                  <div class="crop-corner bottom-right"></div>
-                </div>
-                <!-- 实时缩放倍率悬浮提示 -->
+                <div class="studio-crop-frame" id="cropFrame"></div>
                 <div class="studio-zoom-badge" id="cropZoomBadge">100%</div>
               </div>
 
-              <!-- 工具按钮控制行 (逆时针、顺时针、重置、缩小、放大) -->
+              <!-- 紧凑磨砂胶囊工具控制行 -->
               <div class="studio-tool-row">
                 <button type="button" class="studio-tool-btn" id="btnRotateCCW" title="逆时针旋转 90°">
                   <i class="fa fa-rotate-left"></i>
@@ -277,14 +283,15 @@
                 <button type="button" class="studio-tool-btn" id="btnRotateCW" title="顺时针旋转 90°">
                   <i class="fa fa-rotate-right"></i>
                 </button>
-                <button type="button" class="studio-tool-btn" id="btnResetCrop" title="重置位置与缩放">
+                <button type="button" class="studio-tool-btn" id="btnResetCrop" title="重置居中与留白比例">
                   <i class="fa fa-refresh"></i>
                 </button>
+                <span class="studio-tool-divider"></span>
                 <button type="button" class="studio-tool-btn" id="btnZoomOut" title="缩小 (或鼠标滚轮)">
-                  <i class="fa fa-search-minus"></i>
+                  <i class="fa fa-minus"></i>
                 </button>
                 <button type="button" class="studio-tool-btn" id="btnZoomIn" title="放大 (或鼠标滚轮)">
-                  <i class="fa fa-search-plus"></i>
+                  <i class="fa fa-plus"></i>
                 </button>
               </div>
 
