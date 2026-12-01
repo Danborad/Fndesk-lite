@@ -6,7 +6,7 @@
   <title>UGDesk Lite - 绿联桌面图标工坊</title>
   <link rel="icon" href="favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="fonts/font-awesome.min.css">
-  <link rel="stylesheet" href="style.css?v=1017">
+  <link rel="stylesheet" href="style.css?v=1018">
   <script>
     // 尽早应用已保存的主题（未手动设置时跟随系统浅/深色），避免刷新时闪白/闪黑
     (function () {
@@ -201,16 +201,6 @@
             <button type="button" class="btn btn-primary btn-xs" id="btnConfirmOnlineUrl">加载</button>
           </div>
 
-          <!-- 内置 IconStation 图标库搜索面板 -->
-          <div class="iconstation-drawer" id="iconStationBar" style="display: none;">
-            <div class="iconstation-search-row">
-              <i class="fa fa-search"></i>
-              <input type="text" id="fieldIconStationQuery" class="form-control form-control-xs" placeholder="搜索内置图标库，如 jellyfin、qb...">
-              <button type="button" class="iconstation-close-btn" id="btnCloseIconStation" title="收起图标库"><i class="fa fa-times"></i></button>
-            </div>
-            <div class="iconstation-grid" id="iconStationGrid"></div>
-          </div>
-
           <!-- 文字图标控制面板 -->
           <div class="studio-text-panel" id="textModePanel" style="display: none;">
             <div class="text-input-row">
@@ -311,6 +301,36 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- 独立宽屏 IconStation 图标库选择弹窗 -->
+  <div class="modal-overlay modal-overlay-top" id="iconStationModal">
+    <div class="modal modal-iconstation">
+      <div class="modal-header">
+        <h3 class="modal-title">
+          <i class="fa fa-th-large" style="color: var(--accent);"></i> IconStation 高清图标库
+          <span class="ugos-status-pill" id="iconStationTotalPill">4.5万+ 图标</span>
+        </h3>
+        <button type="button" class="btn btn-secondary btn-icon" id="btnCloseIconStation">&times;</button>
+      </div>
+      <div class="modal-body iconstation-modal-body">
+        <div class="iconstation-toolbar">
+          <div class="iconstation-search-box">
+            <i class="fa fa-search"></i>
+            <input type="text" id="fieldIconStationQuery" class="form-control" placeholder="搜索应用名称或英文关键词，如 jellyfin、moviepilot、qb、nas...">
+          </div>
+          <div class="iconstation-filter-tabs" id="iconStationSourceTabs">
+            <button type="button" class="iconstation-source-btn active" data-source="">全部</button>
+            <button type="button" class="iconstation-source-btn" data-source="hd">HD-Icons</button>
+            <button type="button" class="iconstation-source-btn" data-source="homarr">Homarr</button>
+            <button type="button" class="iconstation-source-btn" data-source="open">OpenIcon</button>
+            <button type="button" class="iconstation-source-btn" data-source="mac">MacIcons</button>
+            <button type="button" class="iconstation-source-btn" data-source="thiings">Thiings</button>
+          </div>
+        </div>
+        <div class="iconstation-modal-grid" id="iconStationGrid"></div>
+      </div>
     </div>
   </div>
 
@@ -457,6 +477,6 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- 业务脚本 -->
-  <script src="app.js?v=1017"></script>
+  <script src="app.js?v=1018"></script>
 </body>
 </html>

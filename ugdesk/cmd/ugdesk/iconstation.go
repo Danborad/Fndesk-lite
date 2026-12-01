@@ -248,7 +248,7 @@ func fetchImageWithMirror(rawURL string) (string, []byte, error) {
 func handleIconstationSearch(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
 	src := r.URL.Query().Get("source")
-	list := searchIconstation(q, src, 36)
+	list := searchIconstation(q, src, 60)
 	initIconstation()
 	sendJSON(w, 200, map[string]any{
 		"success": true,

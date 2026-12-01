@@ -1717,8 +1717,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 在线图片 URL 展开与确认加载
   document.getElementById("btnOnlineImage").onclick = () => {
-    const stationBar = document.getElementById("iconStationBar");
-    if (stationBar) stationBar.style.display = "none";
     const bar = document.getElementById("onlineUrlBar");
     if (bar.style.display === "none" || !bar.style.display) {
       bar.style.display = "flex";
@@ -1728,14 +1726,20 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
-  // 内置 IconStation 图标库搜索面板
+  // 独立宽屏 IconStation 图标库弹窗
   let iconStationTimer = null;
+  let iconStationSource = "";
   async function loadIconStationList(query) {
     const grid = document.getElementById("iconStationGrid");
     if (!grid) return;
-    grid.innerHTML = `<div class="iconstation-empty"><i class="fa fa-spinner fa-spin"></i> 搜索中...</div>`;
+    grid.innerHTML = `<div class="iconstation-empty"><i class="fa fa-spinner fa-spin"></i> 正在加载图标库...</div>`;
     try {
-      const res = await fetchApi(`/iconstation/search?q=${encodeURIComponent(query || "")}`);
+      const url = `/iconstation/search?q=${encodeURIComponent(query || "")}&source=${encodeURIComponent(iconStationSource)}`;
+      const res = await fetchApi(url);
+      const pill = document.getElementById("iconStationTotalPill");
+      if (pill && res.total) {
+        pill.textContent = `${res.total.toLocaleString()} 图标`;
+      }
       const list = res.icons || [];
       if (list.length === 0) {
         grid.innerHTML = `<div class="iconstation-empty">未找到匹配图标，可换个英文关键词试试</div>`;
@@ -1750,8 +1754,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const imgUrl = `/api/iconstation/img?u=${encodeURIComponent(item.url)}`;
         el.innerHTML = `<img src="${imgUrl}" loading="lazy" alt="${escapeHtml(item.name)}"><span>${escapeHtml(item.name)}</span>`;
         el.onclick = async () => {
-          const bar = document.getElementById("iconStationBar");
-          if (bar) bar.style.display = "none";
+          closeModal("iconStationModal");
           await handleLoadOnlineUrl(item.url);
         };
         grid.appendChild(el);
@@ -1762,31 +1765,36 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   const btnIconStation = document.getElementById("btnIconStation");
-  const iconStationBar = document.getElementById("iconStationBar");
   const fieldIconStationQuery = document.getElementById("fieldIconStationQuery");
-  if (btnIconStation && iconStationBar) {
+  if (btnIconStation) {
     btnIconStation.onclick = () => {
-      const onlineBar = document.getElementById("onlineUrlBar");
-      if (onlineBar) onlineBar.style.display = "none";
-      if (iconStationBar.style.display === "none" || !iconStationBar.style.display) {
-        iconStationBar.style.display = "flex";
-        const defaultQ = document.getElementById("fieldTitle")?.value.trim() || "";
-        if (fieldIconStationQuery) {
-          fieldIconStationQuery.value = defaultQ;
-          fieldIconStationQuery.focus();
-        }
-        loadIconStationList(defaultQ);
-      } else {
-        iconStationBar.style.display = "none";
+      const defaultQ = document.getElementById("fieldTitle")?.value.trim() || "";
+      if (fieldIconStationQuery) {
+        fieldIconStationQuery.value = defaultQ;
       }
+      openModal("iconStationModal");
+      setTimeout(() => fieldIconStationQuery?.focus(), 80);
+      loadIconStationList(defaultQ);
     };
   }
   const btnCloseIconStation = document.getElementById("btnCloseIconStation");
-  if (btnCloseIconStation && iconStationBar) {
-    btnCloseIconStation.onclick = () => {
-      iconStationBar.style.display = "none";
-    };
+  if (btnCloseIconStation) {
+    btnCloseIconStation.onclick = () => closeModal("iconStationModal");
   }
+  const iconStationModalEl = document.getElementById("iconStationModal");
+  if (iconStationModalEl) {
+    iconStationModalEl.addEventListener("click", e => {
+      if (e.target === iconStationModalEl) closeModal("iconStationModal");
+    });
+  }
+  document.querySelectorAll("#iconStationSourceTabs .iconstation-source-btn").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll("#iconStationSourceTabs .iconstation-source-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      iconStationSource = btn.dataset.source || "";
+      loadIconStationList(fieldIconStationQuery?.value.trim() || "");
+    };
+  });
   if (fieldIconStationQuery) {
     fieldIconStationQuery.oninput = e => {
       clearTimeout(iconStationTimer);
