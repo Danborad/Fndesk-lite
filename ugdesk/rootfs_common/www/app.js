@@ -81,9 +81,14 @@ function isLoopbackHost(host) {
 }
 
 async function ensureLanIp() {
-  if (cachedLanIp) return cachedLanIp;
+  if (cachedLanIp && state.canPackUpk !== undefined) return cachedLanIp;
   try {
     const res = await fetchApi("/status");
+    if (res) {
+      state.canPackUpk = res.canPackUpk !== false;
+      state.arch = res.arch || "";
+      if (!state.canPackUpk && state.icons.length > 0) renderIcons();
+    }
     if (res && res.lanIp && !isLoopbackHost(res.lanIp)) {
       cachedLanIp = res.lanIp;
     }
@@ -610,12 +615,12 @@ async function handleLoadOnlineUrl(inputUrl) {
   }
 }
 
-// 自动检测图片有效非透明主体边界，保留舒适四周留白（主体占画布 78%，四周约 11% 间隙）
+// 自动检测图片有效非透明主体边界，自动缩放填满裁剪框
 function autoFitCropperScale(img) {
   if (!img) return 1.0;
   const iw = img.naturalWidth || img.width || 0;
   const ih = img.naturalHeight || img.height || 0;
-  if (!iw || !ih) return 1.04;
+  if (!iw || !ih) return 1.33;
   try {
     const S = 128;
     const c = document.createElement("canvas");
@@ -640,12 +645,12 @@ function autoFitCropperScale(img) {
       const ch = (maxY - minY + 1) / S;
       const contentMax = Math.max(cw * iw, ch * ih) / Math.max(iw, ih);
       if (contentMax > 0.05) {
-        const ideal = 0.78 / (0.75 * contentMax);
+        const ideal = 1.0 / (0.75 * contentMax);
         return Math.max(0.5, Math.min(4.0, parseFloat(ideal.toFixed(2))));
       }
     }
   } catch (_) {}
-  return 1.04;
+  return 1.33;
 }
 
 function loadCropperImage(src, isExisting = false, hasRaw = false, onSuccess, onFail) {
@@ -957,12 +962,13 @@ function renderIcons() {
         <div class="icon-card-foot">
           <div>${tag}${nativeBadge}</div>
           <div class="icon-actions">
+            ${state.canPackUpk !== false ? `
             <button class="btn btn-icon btn-sm btn-install-native${item.nativeInstalled ? " is-installed" : ""}" onclick="installIconUpk(${numId}, this)" title="${item.nativeInstalled ? "已安装到应用中心，点击重新安装/更新" : "一键安装为绿联原生应用（手机端 App 可见）"}">
               <i class="fa ${item.nativeInstalled ? "fa-check-circle" : "fa-mobile"}"></i>
             </button>
             <button class="btn btn-icon btn-sm" onclick="exportIconUpk(${numId}, this)" title="导出绿联原生应用 (.upk)">
               <i class="fa fa-cube"></i>
-            </button>
+            </button>` : ""}
             <button class="btn btn-icon btn-sm" onclick="openIconPreview('${numId}')" title="打开/测试访问">
               <i class="fa fa-external-link"></i>
             </button>
@@ -1167,7 +1173,17 @@ function openAddIconModal() {
   if (stationBar) stationBar.style.display = "none";
 
   const autoUpkEl = document.getElementById("fieldAutoInstallUpk");
-  if (autoUpkEl) autoUpkEl.checked = true;
+  const autoUpkText = document.getElementById("autoInstallUpkText");
+  if (autoUpkEl) {
+    const canPack = state.canPackUpk !== false;
+    autoUpkEl.disabled = !canPack;
+    autoUpkEl.checked = canPack;
+    if (autoUpkText) {
+      autoUpkText.textContent = canPack
+        ? "保存后自动安装为绿联原生应用（手机端 App 可见）"
+        : "当前 ARM64 架构暂缺官方 ugcli 打包器，仅同步桌面快捷方式";
+    }
+  }
 
   const sel = document.getElementById("dockerSelect");
   if (sel) sel.value = "";
@@ -1231,7 +1247,17 @@ function editIcon(id) {
 
   // 回显当前是否已安装绿联原生应用
   const autoUpkEl = document.getElementById("fieldAutoInstallUpk");
-  if (autoUpkEl) autoUpkEl.checked = Boolean(item.nativeInstalled);
+  const autoUpkText = document.getElementById("autoInstallUpkText");
+  if (autoUpkEl) {
+    const canPack = state.canPackUpk !== false;
+    autoUpkEl.disabled = !canPack;
+    autoUpkEl.checked = canPack && Boolean(item.nativeInstalled);
+    if (autoUpkText) {
+      autoUpkText.textContent = canPack
+        ? "保存后自动安装为绿联原生应用（手机端 App 可见）"
+        : "当前 ARM64 架构暂缺官方 ugcli 打包器，仅同步桌面快捷方式";
+    }
+  }
 
   const sel = document.getElementById("dockerSelect");
   if (sel) {

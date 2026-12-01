@@ -1611,6 +1611,14 @@ func resolveStubTarget(item map[string]any) (string, string) {
 	return u.Scheme + "://" + u.Host, initPath
 }
 
+func hasUgcli() bool {
+	if findExecutable(filepath.Join(installDir, "bin", "ugcli"), "/tmp/ugcli-cache/ugcli") != "" {
+		return true
+	}
+	_, err := exec.LookPath("ugcli")
+	return err == nil
+}
+
 func buildIconUpkBytes(target map[string]any, id int) (string, string, string, []byte, error) {
 	ugcliPath := findExecutable(
 		filepath.Join(installDir, "bin", "ugcli"),
@@ -1852,7 +1860,8 @@ func main() {
 		case p == "/api/status" && r.Method == http.MethodGet:
 			sendJSON(w, 200, map[string]any{
 				"success": true, "ready": true, "version": "1.0.0",
-				"platform": "ugos-pro", "hasPassword": hasPassword(),
+				"platform": "ugos-pro", "arch": runtime.GOARCH, "canPackUpk": hasUgcli(),
+				"hasPassword": hasPassword(),
 				"appName": "com.danborad.ugdesk", "lanIp": getLanIp(),
 			})
 		case p == "/api/desktop-status" && r.Method == http.MethodGet:
